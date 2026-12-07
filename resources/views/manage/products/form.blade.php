@@ -1,8 +1,7 @@
 @extends('layouts.dashboard')
 @php
     $editing = $product->exists;
-    $isAdmin = $prefix === 'admin';
-    $variantRows = old('variants', $product->exists ? $product->variants->map(fn ($v) => ['size' => $v->size, 'color' => $v->color, 'stock' => $v->stock])->values()->all() : []);
+    $variantRows = old('variants', $product->exists ? $product->variants->map(fn ($v) => ['size' => $v->size, 'color' => $v->color, 'is_available' => $v->is_available ? 1 : 0])->values()->all() : []);
     $dt = fn ($d) => $d ? $d->format('Y-m-d\TH:i') : '';
 @endphp
 @section('title', $editing ? 'Modifier le produit' : 'Nouveau produit')
@@ -11,6 +10,10 @@
 <x-page-head :title="$editing ? 'Modifier « '.$product->name.' »' : 'Nouveau produit'" subtitle="Ces informations sont visibles par vos clients.">
     <x-slot:actions><a href="{{ route($prefix.'.products.index') }}" class="btn btn-ghost"><i class="bi bi-arrow-left me-1"></i>Retour</a></x-slot:actions>
 </x-page-head>
+
+@if($editing && $product->is_blocked)
+    <div class="alert alert-danger d-flex gap-2 align-items-start rise"><i class="bi bi-slash-circle fs-5"></i><div><b>Ce produit a été bloqué par l'administration.</b> Il n'est plus visible dans la boutique et vous ne pouvez pas le republier.@if($product->blocked_reason)<br>Motif : {{ $product->blocked_reason }}@endif<br><small>Contactez l'administration pour demander son déblocage.</small></div></div>
+@endif
 
 <form method="POST" enctype="multipart/form-data" action="{{ $editing ? route($prefix.'.products.update', $product) : route($prefix.'.products.store') }}" class="row g-4">
     @csrf
@@ -33,13 +36,6 @@
                 @error('price')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
             <div class="col-12"><label class="form-label">Description</label>
                 <textarea name="description" rows="5" class="form-control" placeholder="Matière, dimensions, garantie, entretien…">{{ old('description', $product->description) }}</textarea></div>
-            @if($isAdmin)
-                <div class="col-12"><label class="form-label">Vendeur propriétaire</label>
-                    <select name="seller_id" class="form-select">
-                        <option value="">E-Shop SN (boutique officielle)</option>
-                        @foreach($sellers as $s)<option value="{{ $s->id }}" @selected((int) old('seller_id', $product->seller_id) === $s->id)>{{ $s->display_name }} ({{ $s->email }})</option>@endforeach
-                    </select></div>
-            @endif
         </div></div>
 
         {{-- Photos --}}
@@ -52,7 +48,7 @@
                     @endforeach
                 </div>
             @elseif($editing && $product->image)
-                <div class="photo-grid mb-3"><div class="ph"><img src="{{ $product->image_url }}" alt=""></div></div>
+                <div class="photo-grid mb-3"><div class="ph"><img src="{{ $product->thumb_url }}" alt=""></div></div>
             @endif
             <input type="file" name="images[]" accept="image/*" multiple class="form-control @error('images.*') is-invalid @enderror">
             @error('images')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
@@ -63,29 +59,22 @@
             @error('image_url')<div class="invalid-feedback">{{ $message }}</div>@enderror
         </div></div>
 
-        {{-- Stock & variantes (vendeur uniquement) --}}
-        @if($isAdmin)
-            <div class="ui-card mb-4 rise"><div class="ui-card-body d-flex gap-3 align-items-center">
-                <i class="bi bi-lock-fill fs-3 text-accent"></i>
-                <div><b>Stock, tailles et couleurs</b><div class="small text-muted">Ces éléments sont gérés uniquement par le vendeur du produit. L'administrateur n'y a pas accès.</div></div>
-            </div></div>
-        @else
-            <div class="ui-card mb-4 rise"><div class="ui-card-head">Tailles &amp; couleurs <small>facultatif — idéal pour les vêtements et chaussures</small></div>
-            <div class="ui-card-body">
-                <div class="row g-3 mb-3">
-                    <div class="col-md-5"><label class="form-label">Tailles <small class="text-muted">(séparées par des virgules)</small></label>
-                        <input type="text" id="sizes-input" class="form-control" placeholder="S, M, L, XL"></div>
-                    <div class="col-md-5"><label class="form-label">Couleurs <small class="text-muted">(séparées par des virgules)</small></label>
-                        <input type="text" id="colors-input" class="form-control" placeholder="Noir, Blanc, Rouge"></div>
-                    <div class="col-md-2 d-flex align-items-end"><button type="button" class="btn btn-soft w-100" id="gen-btn" data-no-loading><i class="bi bi-magic me-1"></i>Générer</button></div>
-                </div>
-                <div id="variants-empty" class="text-muted small"><i class="bi bi-info-circle me-1"></i>Sans variantes, le produit utilise le stock simple ci-dessous. Avec des variantes, indiquez le stock de chaque combinaison.</div>
-                <div class="table-responsive"><table class="table table-ui" id="variants-table" style="display:none">
-                    <thead><tr><th>Taille</th><th>Couleur</th><th style="width:130px">Stock</th><th></th></tr></thead>
-                    <tbody id="variants-body"></tbody>
-                </table></div>
-            </div></div>
-        @endif
+        {{-- Variantes : chaque combinaison est disponible ou en rupture (pas de quantité) --}}
+        <div class="ui-card mb-4 rise"><div class="ui-card-head">Tailles &amp; couleurs <small>facultatif — idéal pour les vêtements et chaussures</small></div>
+        <div class="ui-card-body">
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-md-5"><label class="form-label">Tailles <small class="text-muted">(séparées par des virgules)</small></label>
+                    <input type="text" id="sizes-input" class="form-control" placeholder="S, M, L, XL"></div>
+                <div class="col-12 col-md-5"><label class="form-label">Couleurs <small class="text-muted">(séparées par des virgules)</small></label>
+                    <input type="text" id="colors-input" class="form-control" placeholder="Noir, Blanc, Rouge"></div>
+                <div class="col-12 col-md-2 d-flex align-items-end"><button type="button" class="btn btn-soft w-100" id="gen-btn" data-no-loading><i class="bi bi-magic me-1"></i>Générer</button></div>
+            </div>
+            <div id="variants-empty" class="text-muted small"><i class="bi bi-info-circle me-1"></i>Sans variantes, le produit est simplement « disponible » ou « en rupture » (interrupteur à droite). Avec des variantes, marquez chaque combinaison comme disponible ou en rupture.</div>
+            <div class="table-responsive"><table class="table table-ui" id="variants-table" style="display:none">
+                <thead><tr><th>Taille</th><th>Couleur</th><th style="min-width:150px">Disponibilité</th><th></th></tr></thead>
+                <tbody id="variants-body"></tbody>
+            </table></div>
+        </div></div>
 
         {{-- Tarifs --}}
         <div class="ui-card rise"><div class="ui-card-head">Promotions &amp; tarifs dégressifs</div>
@@ -113,36 +102,28 @@
     <div class="col-lg-4">
         <div class="ui-card mb-4 rise"><div class="ui-card-head">Publication</div>
         <div class="ui-card-body">
+            @php $blocked = $editing && $product->is_blocked; @endphp
             <div class="form-check form-switch mb-3">
-                <input class="form-check-input" type="checkbox" role="switch" name="is_active" value="1" id="is_active" @checked(old('is_active', $product->is_active))>
+                <input class="form-check-input" type="checkbox" role="switch" name="is_active" value="1" id="is_active" @checked(old('is_active', $product->is_active)) @disabled($blocked)>
                 <label class="form-check-label fw-bold" for="is_active">Visible dans la boutique</label>
+                @if($blocked)<div class="small text-danger">Bloqué par l'administration.</div>@endif
             </div>
-            @unless($isAdmin)
-                <div class="form-check form-switch mb-3">
-                    <input class="form-check-input" type="checkbox" role="switch" name="is_available" value="1" id="is_available" @checked(old('is_available', $product->is_available))>
-                    <label class="form-check-label fw-bold" for="is_available">Disponible à la vente</label>
-                    <div class="small text-muted">Décochez pour marquer « en rupture ».</div>
-                </div>
-                <div id="simple-stock">
-                    <label class="form-label">Stock (produit simple)</label>
-                    <input type="number" min="0" name="stock" id="stock-input" value="{{ old('stock', $product->stock) }}" class="form-control @error('stock') is-invalid @enderror">
-                    @error('stock')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                    <div class="small text-muted mt-1" id="stock-hint">Quantité disponible.</div>
-                </div>
-            @endunless
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" role="switch" name="is_available" value="1" id="is_available" @checked(old('is_available', $product->is_available))>
+                <label class="form-check-label fw-bold" for="is_available">Disponible à la vente</label>
+                <div class="small text-muted">Décochez pour afficher « en rupture ». Aucune quantité à gérer.</div>
+            </div>
             <button class="btn btn-primary btn-lg w-100 mt-4"><i class="bi bi-check2-circle me-1"></i>{{ $editing ? 'Enregistrer' : 'Publier le produit' }}</button>
         </div></div>
     </div>
 </form>
 @endsection
 
-@unless($isAdmin)
 @push('scripts')
 <script>
 (function () {
     var rows = @json($variantRows);
     var body = document.getElementById('variants-body'), table = document.getElementById('variants-table'), empty = document.getElementById('variants-empty');
-    var stockInput = document.getElementById('stock-input'), hint = document.getElementById('stock-hint');
 
     function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
 
@@ -152,14 +133,13 @@
             var tr = document.createElement('tr');
             tr.innerHTML = '<td><input class="form-control form-control-sm" name="variants[' + i + '][size]" value="' + esc(r.size) + '" placeholder="—"></td>'
                 + '<td><input class="form-control form-control-sm" name="variants[' + i + '][color]" value="' + esc(r.color) + '" placeholder="—"></td>'
-                + '<td><input type="number" min="0" class="form-control form-control-sm" name="variants[' + i + '][stock]" value="' + esc(r.stock) + '"></td>'
+                + '<td><select class="form-select form-select-sm" name="variants[' + i + '][is_available]"><option value="1"' + (String(r.is_available) === '0' ? '' : ' selected') + '>Disponible</option><option value="0"' + (String(r.is_available) === '0' ? ' selected' : '') + '>En rupture</option></select></td>'
                 + '<td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger" data-i="' + i + '" data-no-loading><i class="bi bi-x-lg"></i></button></td>';
             body.appendChild(tr);
         });
         var has = rows.length > 0;
         table.style.display = has ? '' : 'none';
         empty.style.display = has ? 'none' : '';
-        if (stockInput) { stockInput.disabled = has; hint.textContent = has ? 'Le stock total est la somme des variantes.' : 'Quantité disponible.'; }
     }
 
     function split(v) { return v.split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
@@ -171,14 +151,14 @@
         (sizes.length ? sizes : [null]).forEach(function (s) { (colors.length ? colors : [null]).forEach(function (c) { combos.push({ size: s, color: c }); }); });
         combos.forEach(function (cb) {
             var exists = rows.some(function (r) { return (r.size || '').toLowerCase() === (cb.size || '').toLowerCase() && (r.color || '').toLowerCase() === (cb.color || '').toLowerCase(); });
-            if (!exists) { rows.push({ size: cb.size, color: cb.color, stock: 0 }); }
+            if (!exists) { rows.push({ size: cb.size, color: cb.color, is_available: 1 }); }
         });
         render();
     });
     body.addEventListener('click', function (e) {
         var b = e.target.closest('button[data-i]'); if (!b) return;
         // conserve les valeurs saisies avant de supprimer une ligne
-        rows = Array.prototype.map.call(body.querySelectorAll('tr'), function (tr) { var i = tr.querySelectorAll('input'); return { size: i[0].value, color: i[1].value, stock: i[2].value }; });
+        rows = Array.prototype.map.call(body.querySelectorAll('tr'), function (tr) { var i = tr.querySelectorAll('input'), sel = tr.querySelector('select'); return { size: i[0].value, color: i[1].value, is_available: sel ? sel.value : 1 }; });
         rows.splice(parseInt(b.getAttribute('data-i'), 10), 1);
         render();
     });
@@ -186,4 +166,3 @@
 })();
 </script>
 @endpush
-@endunless

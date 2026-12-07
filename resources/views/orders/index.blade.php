@@ -28,7 +28,7 @@
                     @if($order->is_active)<div class="mt-3"><x-order-steps :order="$order" /></div>@endif
                     <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
                         <div class="d-flex gap-2 align-items-center">
-                            @foreach($order->products->take(4) as $p)<img class="thumb" src="{{ $p->image_url }}" alt="{{ $p->name }}" title="{{ $p->name }}">@endforeach
+                            @foreach($order->products->take(4) as $p)<img class="thumb" src="{{ $p->thumb_url }}" alt="{{ $p->name }}" title="{{ $p->name }}">@endforeach
                             @if($order->products->count() > 4)<span class="small text-muted">+{{ $order->products->count() - 4 }}</span>@endif
                         </div>
                         <a href="{{ route('orders.show', $order) }}" class="btn btn-soft btn-sm">Voir le détail <i class="bi bi-arrow-right"></i></a>

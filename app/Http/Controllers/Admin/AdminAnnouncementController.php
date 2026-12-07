@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Controllers\Admin;
 
+use App\Support\Activity;
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Models\Notification;
@@ -25,6 +26,7 @@ class AdminAnnouncementController extends Controller
         ]);
 
         $announcement = Announcement::create($data + ['sender_id' => auth()->id()]);
+        Activity::log('announcement.create', "Annonce envoyée : « {$announcement->title} » ({$announcement->audience_label})", $announcement);
 
         $recipients = User::where('status', 'active')->where('role', '!=', 'admin');
         if ($data['audience'] === 'client') {
@@ -59,6 +61,7 @@ class AdminAnnouncementController extends Controller
 
     public function destroy(Announcement $announcement)
     {
+        Activity::log('announcement.delete', "Annonce supprimée : « {$announcement->title} »", $announcement);
         $announcement->delete();
         return back()->with('success', 'Annonce supprimée.');
     }

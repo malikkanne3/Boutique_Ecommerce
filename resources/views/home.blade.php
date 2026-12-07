@@ -77,7 +77,7 @@
     @guest
     <section class="card-ui p-4 p-md-5 mt-5 text-center">
         <h3 class="fw-bold">Vous avez des produits à vendre ?</h3>
-        <p class="text-muted mb-4">Ouvrez votre boutique gratuitement, gérez vos stocks, vos commandes et vos livraisons depuis un seul tableau de bord.</p>
+        <p class="text-muted mb-4">Ouvrez votre boutique gratuitement, gérez vos produits, vos commandes et vos livraisons depuis un seul tableau de bord.</p>
         <a href="{{ route('register') }}" class="btn btn-primary btn-lg px-5">Ouvrir ma boutique</a>
     </section>
     @endguest

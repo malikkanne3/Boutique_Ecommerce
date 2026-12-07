@@ -17,7 +17,7 @@ class PortalController extends Controller
             'icon'   => 'shop-window',
             'title'  => 'Espace Vendeur',
             'tag'    => 'Gérez votre boutique au quotidien.',
-            'points' => ['Vos produits et vos stocks', 'Vos commandes et vos livreurs', 'Vos ventes en un coup d\'œil'],
+            'points' => ['Vos produits et leur disponibilité', 'Vos commandes et vos livreurs', 'Vos ventes en un coup d\'œil'],
         ],
         'livreur' => [
             'icon'   => 'truck',

@@ -27,12 +27,17 @@ class ProfileUpdateRequest extends FormRequest
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
             'phone'     => ['nullable', 'string', 'max:30'],
+            'whatsapp_number' => ['nullable', 'string', 'max:25', function ($attribute, $value, $fail) {
+                if (trim((string) $value) !== '' && ! \App\Support\Whatsapp::normalize($value)) {
+                    $fail('Numéro WhatsApp invalide. Exemple : 77 123 45 67 ou +221 77 123 45 67.');
+                }
+            }],
             'address'   => ['nullable', 'string', 'max:255'],
             'shop_name' => ['nullable', 'string', 'max:120'],
-            'avatar'    => ['nullable', 'image', 'max:2048'],
-            'shop_logo' => ['nullable', 'image', 'max:2048'],
+            'avatar'    => ['nullable', 'image', 'max:8192'],
+            'shop_logo' => ['nullable', 'image', 'max:8192'],
             'shop_description' => ['nullable', 'string', 'max:1000'],
-            'shop_banner' => ['nullable', 'image', 'max:3072'],
+            'shop_banner' => ['nullable', 'image', 'max:12288'],
             'use_hours' => ['nullable'],
             'hours' => ['nullable', 'array'],
             'hours.*.open' => ['nullable', 'date_format:H:i'],

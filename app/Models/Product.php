@@ -10,11 +10,10 @@ class Product extends Model
 {
     use HasFactory, SoftDeletes;
 
-    public const LOW_STOCK = 5;
-
     protected $fillable = [
         'category_id', 'seller_id', 'name', 'slug', 'description',
-        'price', 'stock', 'image', 'is_active', 'is_available',
+        'price', 'image', 'is_active', 'is_available',
+        'is_blocked', 'blocked_reason', 'blocked_at',
         'discount_percent', 'discount_starts_at', 'discount_ends_at',
         'bulk_min_qty', 'bulk_percent',
     ];
@@ -22,6 +21,8 @@ class Product extends Model
     protected $casts = [
         'is_active'          => 'boolean',
         'is_available'       => 'boolean',
+        'is_blocked'         => 'boolean',
+        'blocked_at'         => 'datetime',
         'price'              => 'decimal:2',
         'discount_starts_at' => 'datetime',
         'discount_ends_at'   => 'datetime',
@@ -54,7 +55,7 @@ class Product extends Model
     /** Produits visibles : publiés, et dont le vendeur n'est pas en vacances. */
     public function scopeActive($query)
     {
-        return $query->where('is_active', true)->where(function ($q) {
+        return $query->where('is_active', true)->where('is_blocked', false)->where(function ($q) {
             $q->whereNull('seller_id')->orWhereIn('seller_id', function ($s) {
                 $s->select('id')->from('users')->where(function ($v) {
                     $v->where('vacation_mode', false)->orWhere(function ($w) {
@@ -64,29 +65,35 @@ class Product extends Model
             });
         });
     }
-    public function scopeInStock($query) { return $query->where('is_available', true)->where('stock', '>', 0); }
+    /** Produits marqués « disponibles » par leur vendeur (pas de quantité : disponible ou en rupture). */
+    public function scopeAvailable($query) { return $query->where('is_available', true); }
     public function scopeByCategory($q, $slug)
     {
         return $q->whereHas('category', fn ($c) => $c->where('slug', $slug));
     }
 
-    /* ---------- Disponibilité ---------- */
-    public function getIsPurchasableAttribute(): bool
+    /* ---------- Disponibilité (sans stock chiffré) ---------- */
+    /** Publié par le vendeur ET non bloqué par l'administration. */
+    public function getIsVisibleAttribute(): bool
     {
-        return $this->is_active && $this->is_available && $this->stock > 0;
+        return $this->is_active && ! $this->is_blocked;
     }
 
-    public function getIsLowStockAttribute(): bool
+    /** Au moins une option (taille/couleur) est disponible, ou le produit n'a pas de variantes. */
+    public function getHasAvailableOptionAttribute(): bool
     {
-        return $this->is_available && $this->stock > 0 && $this->stock <= self::LOW_STOCK;
+        return $this->variants->isEmpty() || $this->variants->contains('is_available', true);
+    }
+
+    /** Peut être commandé : visible, marqué disponible et avec au moins une option disponible. */
+    public function getIsPurchasableAttribute(): bool
+    {
+        return $this->is_visible && $this->is_available && $this->has_available_option;
     }
 
     public function getAvailabilityLabelAttribute(): string
     {
-        if (! $this->is_available || $this->stock <= 0) {
-            return 'Rupture de stock';
-        }
-        return $this->is_low_stock ? 'Stock faible' : 'Disponible';
+        return ($this->is_available && $this->has_available_option) ? 'Disponible' : 'En rupture';
     }
 
     /** Variantes (taille/couleur) : listes distinctes pour l'affichage. */
@@ -161,6 +168,12 @@ class Product extends Model
             : 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=400&q=80';
     }
 
+    /** Miniature légère (listes, panier, tableaux) ; à défaut, la photo principale. */
+    public function getThumbUrlAttribute(): string
+    {
+        return \App\Support\ImageOptimizer::thumbUrl($this->image) ?? $this->image_url;
+    }
+
     /** Toutes les photos pour la galerie (photo principale d'abord). */
     public function getGalleryAttribute(): array
     {
@@ -176,13 +189,5 @@ class Product extends Model
     public function getSellerNameAttribute(): string
     {
         return $this->seller ? $this->seller->display_name : 'E-Shop SN';
-    }
-
-    /** Remet stock produit = somme des variantes (si le produit en a). */
-    public function syncStockFromVariants(): void
-    {
-        if ($this->variants()->exists()) {
-            $this->update(['stock' => (int) $this->variants()->sum('stock')]);
-        }
     }
 }

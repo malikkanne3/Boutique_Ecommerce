@@ -3,7 +3,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\User;
-use App\Helpers\BrevoMail;
+use App\Services\Notifier;
 use App\Helpers\NotifHelper;
 
 class AdminOrderController extends Controller
@@ -58,17 +58,17 @@ class AdminOrderController extends Controller
             );
 
             // Email au livreur
-            BrevoMail::send(
-    $order->livreur->email,
-    $order->livreur->name,
-    '🚀 Nouvelle livraison - ' . $order->order_number,
-    '<h2>Nouvelle livraison assignée !</h2>
-    <p>Bonjour <strong>' . $order->livreur->name . '</strong>,</p>
-    <p>La commande <strong>' . $order->order_number . '</strong> vous a été assignée.</p>
-    <p>Client : ' . $order->customer_name . '</p>
-    <p>Adresse : ' . $order->shipping_address . '</p>
-    <p>Téléphone : ' . $order->customer_phone . '</p>'
-);
+            Notifier::mail(
+                $order->livreur->email,
+                $order->livreur->name,
+                '🚀 Nouvelle livraison - ' . $order->order_number,
+                '<h2>Nouvelle livraison assignée !</h2>'
+                . '<p>Bonjour <strong>' . e($order->livreur->name) . '</strong>,</p>'
+                . '<p>La commande <strong>' . e($order->order_number) . '</strong> vous a été assignée.</p>'
+                . '<p>Client : ' . e($order->customer_name) . '</p>'
+                . '<p>Adresse : ' . e($order->shipping_address) . '</p>'
+                . '<p>Téléphone : ' . e($order->customer_phone) . '</p>'
+            );
 
         } else {
             $order->update($data);
@@ -87,16 +87,16 @@ class AdminOrderController extends Controller
                 }
 
                 // Email au client
-                BrevoMail::send(
-    $order->customer_email,
-    $order->customer_name,
-    '✅ Commande confirmée - ' . $order->order_number,
-    '<h2>Votre commande est confirmée !</h2>
-    <p>Bonjour <strong>' . $order->customer_name . '</strong>,</p>
-    <p>Votre commande <strong>' . $order->order_number . '</strong> a été confirmée.</p>
-    <p>Total : <strong>' . $order->formatted_total . '</strong></p>
-    <p>Adresse de livraison : ' . $order->shipping_address . '</p>'
-);
+                Notifier::mail(
+                    $order->customer_email,
+                    $order->customer_name,
+                    '✅ Commande confirmée - ' . $order->order_number,
+                    '<h2>Votre commande est confirmée !</h2>'
+                    . '<p>Bonjour <strong>' . e($order->customer_name) . '</strong>,</p>'
+                    . '<p>Votre commande <strong>' . e($order->order_number) . '</strong> a été confirmée.</p>'
+                    . '<p>Total : <strong>' . $order->formatted_total . '</strong></p>'
+                    . '<p>Adresse de livraison : ' . e($order->shipping_address) . '</p>'
+                );
             }
         }
 

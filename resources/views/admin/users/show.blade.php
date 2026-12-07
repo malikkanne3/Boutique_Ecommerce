@@ -23,6 +23,14 @@
         @if($creator)<div class="small text-muted mt-2">Créé par {{ $creator->name }}</div>@endif
         @if($user->canBeManagedBy(auth()->user()))
             <div class="d-grid gap-2 mt-3 text-start">
+                @if($user->isVendeur() && $user->account_status === 'active')
+                    <form action="{{ route('admin.users.verify', $user) }}" method="POST" data-no-loading>@csrf
+                        <button class="btn {{ $user->is_verified ? 'btn-soft' : 'btn-ghost' }} w-100"><i class="bi bi-patch-check{{ $user->is_verified ? '-fill' : '' }} me-1" @if($user->is_verified) style="color:#1d9bf0" @endif></i>{{ $user->is_verified ? 'Retirer le badge « vérifié »' : 'Accorder le badge « vérifié »' }}</button></form>
+                @endif
+                @if($user->canChangeRoleBy(auth()->user()) && in_array($user->account_status, ['active', 'suspended']))
+                    <button type="button" class="btn btn-soft w-100" data-bs-toggle="modal" data-bs-target="#roleModal"
+                            data-action="{{ route('admin.users.role', $user) }}" data-name="{{ $user->name }}" data-role="{{ $user->role }}" data-role-label="{{ $user->role_label }}" data-has-shop="{{ $user->shop_name ? 1 : 0 }}"><i class="bi bi-person-gear me-1"></i>Changer le rôle</button>
+                @endif
                 @if($user->account_status === 'pending')
                     <form action="{{ route('admin.users.approve', $user) }}" method="POST">@csrf<button class="btn btn-primary w-100"><i class="bi bi-check2 me-1"></i>Valider la boutique</button></form>
                     <form action="{{ route('admin.users.reject', $user) }}" method="POST" data-confirm="Refuser cette demande ?">@csrf<button class="btn btn-outline-danger w-100">Refuser</button></form>
@@ -35,6 +43,11 @@
                 <form action="{{ route('admin.users.destroy', $user) }}" method="POST" data-confirm="Supprimer définitivement ce compte ?">@csrf @method('DELETE')<button class="btn btn-outline-danger w-100"><i class="bi bi-trash3 me-1"></i>Supprimer le compte</button></form>
             </div>
         @endif
+        @if($user->isAdmin() && ! $user->canChangeRoleBy(auth()->user()))
+            <div class="small text-muted mt-3"><i class="bi bi-lock me-1"></i>Vous ne pouvez changer le rôle que des administrateurs que vous avez créés.</div>
+        @elseif($user->isClient())
+            <div class="small text-muted mt-3"><i class="bi bi-lock me-1"></i>Le rôle d'un client ne peut pas être modifié.</div>
+        @endif
         @if($user->isVendeur())
             <div class="row g-2 mt-3"><div class="col-6"><div class="p-2 rounded-3" style="background:var(--accent-soft)"><b>{{ $productsCount }}</b><div class="small text-muted">produits</div></div></div>
                 <div class="col-6"><div class="p-2 rounded-3" style="background:var(--accent-soft)"><b>{{ \App\Support\Stats::money($revenue) }}</b><div class="small text-muted">CA</div></div></div></div>
@@ -43,7 +56,7 @@
 
     <div class="col-lg-8"><div class="ui-card rise">
         <div class="ui-card-head">{{ $user->isVendeur() ? 'Commandes de la boutique' : ($user->isLivreur() ? 'Livraisons' : 'Commandes') }}</div>
-        <div class="table-responsive"><table class="table table-ui">
+        <div class="table-responsive"><table class="table table-ui table-stack">
             <thead><tr><th>N°</th><th>Date</th><th>Total</th><th>Statut</th></tr></thead>
             <tbody>
             @forelse($orders as $o)
@@ -53,4 +66,5 @@
         </table></div>
     </div></div>
 </div>
+@include('admin.users._role-modal')
 @endsection

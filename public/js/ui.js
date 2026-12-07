@@ -82,8 +82,24 @@
   document.addEventListener('DOMContentLoaded', function () {
     // Toasts Bootstrap
     if (window.bootstrap) {
-      document.querySelectorAll('.toast').forEach(function (el) { new bootstrap.Toast(el, { delay: 4500 }).show(); });
+      // Plus le message est long, plus il reste affiché (4,5 s minimum, 12 s maximum)
+      document.querySelectorAll('.toast').forEach(function (el) {
+        var len = (el.textContent || '').trim().length;
+        new bootstrap.Toast(el, { delay: Math.min(12000, 4500 + len * 40) }).show();
+      });
     }
+    // Tableaux « empilés » sur mobile : recopie l'en-tête de chaque colonne dans les cellules (data-label)
+    document.querySelectorAll('table.table-stack').forEach(function (table) {
+      var heads = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+      table.querySelectorAll('tbody tr').forEach(function (tr) {
+        Array.prototype.forEach.call(tr.children, function (td, i) {
+          if (td.hasAttribute('colspan')) return;
+          var label = heads[i] || '';
+          if (!td.hasAttribute('data-label') && label) td.setAttribute('data-label', label);
+          if (!label || /^actions?$/i.test(label)) td.classList.add('cell-actions');
+        });
+      });
+    });
     // Chat : défile vers le dernier message
     var chat = document.querySelector('.chat-body');
     if (chat) { chat.scrollTop = chat.scrollHeight; }

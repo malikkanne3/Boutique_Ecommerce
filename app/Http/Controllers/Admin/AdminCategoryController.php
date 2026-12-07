@@ -1,5 +1,7 @@
 <?php
 namespace App\Http\Controllers\Admin;
+
+use App\Support\Activity;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use Illuminate\Support\Str;
@@ -24,7 +26,8 @@ class AdminCategoryController extends Controller
             'description' => 'nullable|string',
         ]);
         $data['slug'] = Str::slug($data['name']);
-        Category::create($data);
+        $c = Category::create($data);
+        Activity::log('category.create', "Catégorie créée : {$c->name}", $c);
         return redirect()->route('admin.categories.index')->with('success', 'Catégorie créée !');
     }
 
@@ -41,11 +44,13 @@ class AdminCategoryController extends Controller
         ]);
         $data['slug'] = Str::slug($data['name']);
         $category->update($data);
+        Activity::log('category.update', "Catégorie modifiée : {$category->name}", $category);
         return redirect()->route('admin.categories.index')->with('success', 'Catégorie mise à jour !');
     }
 
     public function destroy(Category $category)
     {
+        Activity::log('category.delete', "Catégorie supprimée : {$category->name}", $category);
         $category->delete();
         return redirect()->route('admin.categories.index')->with('success', 'Catégorie supprimée.');
     }

@@ -12,7 +12,7 @@
     </div>
 
     @foreach($orders as $order)
-        @php $pm = $methods[$order->payment_method] ?? $methods['cash']; @endphp
+        @php $pm = $methods[$order->payment_method] ?? $methods['wave']; @endphp
         <div class="card-ui mb-3 rise">
             <div class="p-3 d-flex justify-content-between flex-wrap gap-2 border-bottom">
                 <div><b class="font-monospace">{{ $order->order_number }}</b><div class="small text-muted"><i class="bi bi-shop me-1"></i>{{ $order->seller_name }}</div></div>
@@ -21,7 +21,7 @@
             <div class="p-3">
                 @foreach($order->products as $p)
                     <div class="d-flex gap-3 align-items-center mb-2">
-                        <img src="{{ $p->image_url }}" style="width:44px;height:44px;border-radius:10px;object-fit:cover" alt="">
+                        <img src="{{ $p->thumb_url }}" style="width:44px;height:44px;border-radius:10px;object-fit:cover" alt="">
                         <div class="flex-grow-1 small"><b>{{ $p->name }}</b>
                             @if($p->pivot->size)<span class="var-chip ms-1">{{ $p->pivot->size }}</span>@endif @if($p->pivot->color)<span class="var-chip">{{ $p->pivot->color }}</span>@endif
                             <span class="text-muted"> × {{ $p->pivot->quantity }}</span></div>
@@ -31,12 +31,20 @@
                 <div class="row g-3 small">
                     <div class="col-md-6"><div class="text-muted">Livraison</div><b>{{ $order->customer_name }}</b><br>{{ $order->shipping_address }}
                         @if($order->has_exact_location)<br><a href="{{ $order->map_url }}" target="_blank"><i class="bi bi-geo-alt-fill"></i> Position exacte enregistrée</a>@endif
-                        @if($order->delivery_note)<br><span class="text-muted">Note : {{ $order->delivery_note }}</span>@endif</div>
+                        @if($order->delivery_note)<br><span class="text-muted">Note : {{ $order->delivery_note }}</span>@endif
+                        @if($order->delivery_zone)<br><span class="text-muted">Zone : {{ $order->delivery_zone }} · livraison {{ $order->formatted_delivery_fee }}</span>@endif</div>
                     <div class="col-md-6"><div class="text-muted">Paiement</div><b><i class="bi bi-{{ $pm['icon'] }} text-accent me-1"></i>{{ $pm['label'] }}</b><br>
-                        @if($order->payment_method === 'wave' && $wave)Numéro Wave : <b>{{ $wave }}</b>
-                        @elseif($order->payment_method === 'orange_money' && $om)Numéro Orange Money : <b>{{ $om }}</b>
+                        @if($order->needs_whatsapp_payment)<span class="text-muted">À régler avant la livraison : demandez le lien de paiement au vendeur sur WhatsApp.</span>
                         @else<span class="text-muted">À régler à la réception de la commande.</span>@endif</div>
                 </div>
+                @if($order->needs_whatsapp_payment)
+                    @if($order->whatsapp_pay_url)
+                        <a href="{{ $order->whatsapp_pay_url }}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-lg w-100 mt-3"><i class="bi bi-whatsapp me-2"></i>Payer via WhatsApp · {{ $order->formatted_total }}</a>
+                        <div class="small text-muted text-center mt-2">WhatsApp s'ouvre avec votre message déjà écrit : appuyez sur « Envoyer ». Le vendeur vous répond avec le lien {{ $order->payment_label }}.</div>
+                    @else
+                        <div class="alert alert-warning small mt-3 mb-0"><i class="bi bi-info-circle me-1"></i>Ce vendeur n'a pas encore renseigné son numéro WhatsApp. Il vous contactera pour le paiement, ou payez en espèces à la livraison.</div>
+                    @endif
+                @endif
             </div>
         </div>
     @endforeach

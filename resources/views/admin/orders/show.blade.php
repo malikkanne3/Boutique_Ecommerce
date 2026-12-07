@@ -28,7 +28,7 @@
             <div class="card-body p-0">
                 @foreach($order->products as $product)
                 <div class="d-flex align-items-center gap-3 px-4 py-3 {{ !$loop->last ? 'border-bottom' : '' }}">
-                    <img src="{{ $product->image_url }}"
+                    <img src="{{ $product->thumb_url }}"
                          style="width:60px;height:60px;object-fit:cover;border-radius:10px;flex-shrink:0" alt="">
                     <div class="flex-grow-1">
                         <div class="fw-semibold" style="font-size:.9rem">{{ $product->name }}</div>

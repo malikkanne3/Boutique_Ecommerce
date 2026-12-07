@@ -43,6 +43,12 @@
                     @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
                 <div class="col-md-6"><label class="form-label">Téléphone</label>
                     <input type="tel" name="phone" value="{{ old('phone', $user->phone) }}" class="form-control @error('phone') is-invalid @enderror"></div>
+                @if($user->isVendeur() || $user->isAdmin())
+                    <div class="col-12"><label class="form-label" for="whatsapp_number"><i class="bi bi-whatsapp me-1" style="color:#25d366"></i>Numéro WhatsApp pour recevoir les paiements</label>
+                        <input type="tel" id="whatsapp_number" name="whatsapp_number" value="{{ old('whatsapp_number', \App\Support\Whatsapp::pretty($user->whatsapp_number)) }}" class="form-control @error('whatsapp_number') is-invalid @enderror" placeholder="Ex : 77 123 45 67" inputmode="tel" autocomplete="tel">
+                        @error('whatsapp_number')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        <div class="form-text">{{ $user->isVendeur() ? 'Vos clients qui paient par Wave ou Orange Money vous écrivent sur ce numéro (utilisez de préférence votre compte WhatsApp Business).' : 'Utilisé pour la boutique officielle et pour les vendeurs qui n\'ont pas renseigné de numéro.' }}</div></div>
+                @endif
                 <div class="col-12"><label class="form-label">Email</label>
                     <input type="email" name="email" value="{{ old('email', $user->email) }}" class="form-control @error('email') is-invalid @enderror" required>
                     @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>

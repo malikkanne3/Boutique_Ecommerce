@@ -19,6 +19,17 @@
         td { padding: 11px 8px; border-bottom: 1px solid #f5ede4; } .r { text-align: right; } .chip { display: inline-block; background: #ffedd5; color: #c2410c; border-radius: 99px; padding: 1px 8px; font-size: .72rem; font-weight: 700; }
         .collect { background: #fff7ed; border: 2px dashed #ea580c; border-radius: 14px; padding: 16px 22px; margin: 22px 0; display: flex; justify-content: space-between; align-items: center; font-weight: 700; } .collect b { font-size: 1.5rem; color: #c2410c; }
         .sign { display: flex; gap: 30px; margin-top: 30px; } .sign > div { flex: 1; border: 1px solid #d6d3d1; border-radius: 12px; height: 110px; padding: 10px 14px; font-size: .8rem; color: #6c6590; }
+        .sheet, td, .big, .muted { overflow-wrap: anywhere; }
+        @media (max-width: 640px) {
+            .toolbar { flex-wrap: wrap; } .toolbar button, .toolbar a { flex: 1 1 auto; text-align: center; }
+            .sheet { margin: 10px 10px 30px; padding: 20px 16px; border-radius: 14px; }
+            .head { flex-direction: column; gap: 10px; } h1 { text-align: left; font-size: 1.25rem; } .head .muted { text-align: left !important; }
+            .box { padding: 14px 16px; } .row { flex-direction: column; gap: 14px; }
+            table, thead, tbody, tr, td { display: block; width: 100%; } thead { display: none; }
+            tr { padding: 10px 0; border-bottom: 1px solid #f5ede4; } td { border: 0; padding: 3px 0; } td.r { text-align: left; }
+            .collect { flex-direction: column; align-items: flex-start; gap: 6px; }
+            .sign { flex-direction: column; gap: 14px; } .sign > div { height: 90px; }
+        }
         @media print { body { background: #fff; } .toolbar { display: none; } .sheet { box-shadow: none; margin: 0; padding: 0; max-width: none; } @page { size: A4; margin: 16mm; } }
     </style>
 </head>
@@ -44,7 +55,7 @@
         </tbody>
     </table>
 
-    <div class="collect"><span>À encaisser à la livraison<br><small class="muted">{{ $order->payment_label }} — {{ $order->payment_status === 'paid' ? 'déjà payé' : 'paiement à la réception' }}</small></span><b>{{ $order->payment_status === 'paid' ? '0 FCFA' : $order->formatted_total }}</b></div>
+    <div class="collect"><span>{{ $order->payment_status === 'paid' ? 'Paiement' : ($order->payment_method === 'cash' ? 'À encaisser à la livraison' : 'Paiement mobile à confirmer') }}<br><small class="muted">{{ $order->payment_label }} — {{ $order->payment_status === 'paid' ? 'déjà payé, rien à encaisser' : ($order->payment_method === 'cash' ? 'paiement à la réception' : 'vérifier avec le vendeur avant de livrer') }}</small></span><b>{{ $order->payment_status === 'paid' ? '0 FCFA' : $order->formatted_total }}</b></div>
 
     <div class="sign"><div>Signature du livreur</div><div>Signature du client (réception conforme)</div></div>
 </div>

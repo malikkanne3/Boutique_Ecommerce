@@ -87,3 +87,59 @@
 .share-btn.wa { background: #25d366; } .share-btn.fb { background: #1877f2; } .share-btn.x { background: #111827; } .share-btn.cp { background: var(--accent-soft, #ede9fe); color: var(--accent, #7c3aed); cursor: pointer; }
 .share-btn:hover { color: #fff; filter: brightness(1.08); } .share-btn.cp:hover { color: var(--accent, #7c3aed); }
 .hours-table td { padding: .25rem .5rem; font-size: .88rem; } .hours-table tr.today td { font-weight: 800; color: var(--accent, #7c3aed); }
+
+
+/* =====================================================================
+   Responsive & ergonomie — règles communes (boutique + tableaux de bord)
+   ===================================================================== */
+img, svg, video, iframe { max-width: 100%; }
+.min-w-0 { min-width: 0; }
+.text-break-all { overflow-wrap: anywhere; word-break: break-word; }
+h1, h2, h3, h4, h5, h6, p, .fw-bold, .toast-body, .alert, .card-ui, .ui-card { overflow-wrap: anywhere; }
+td, th { overflow-wrap: anywhere; }
+.table td .btn, .table td .pill, .table td form { overflow-wrap: normal; }
+
+/* État vide (panier vide, aucun résultat…) : même rendu partout, sans débordement */
+.empty { text-align: center; padding: 3rem 1.25rem; color: var(--muted, #6c6590); max-width: 100%; }
+.empty i { font-size: 2.8rem; color: var(--accent, #7c3aed); opacity: .55; display: block; margin-bottom: .5rem; }
+.empty h5 { color: var(--text, #1d1437); font-weight: 800; font-size: 1.15rem; margin-bottom: .4rem; }
+.empty p { max-width: 36ch; margin-left: auto; margin-right: auto; }
+.empty .btn { max-width: 100%; white-space: normal; }
+
+/* Messages (toasts) : jamais plus larges que l'écran, texte long retourné à la ligne */
+.toast-zone { left: .75rem; right: .75rem; top: calc(.75rem + env(safe-area-inset-top, 0px)); align-items: flex-end; pointer-events: none; }
+.toast-zone .toast { pointer-events: auto; width: 100%; max-width: 420px; min-width: 0; }
+.toast-zone .toast-body { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+
+/* Tableaux : sur mobile, chaque ligne devient une carte lisible (voir ui.js pour les libellés) */
+@media (max-width: 767.98px) {
+  .table-stack { display: block; width: 100%; }
+  .table-stack thead { display: none; }
+  .table-stack tbody { display: block; }
+  .table-stack tr { display: block; padding: .8rem 1rem; border-bottom: 1px solid var(--border, #e6ddfb); }
+  .table-stack tr:last-child { border-bottom: 0; }
+  .table-stack td { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .35rem 0 !important; border: 0 !important; text-align: right; box-shadow: none !important; background: transparent !important; min-width: 0; }
+  .table-stack td::before { content: attr(data-label); flex-shrink: 0; font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 800; color: var(--muted, #6c6590); text-align: left; }
+  .table-stack td:first-child { display: block; text-align: left; padding-bottom: .55rem !important; }
+  .table-stack td:first-child::before, .table-stack td[colspan]::before, .table-stack td.cell-actions::before, .table-stack td:not([data-label])::before { display: none; }
+  .table-stack td[colspan] { display: block; text-align: center; }
+  .table-stack td.cell-actions { justify-content: flex-end; flex-wrap: wrap; padding-top: .6rem !important; }
+  .table-stack td .min-w-0 { text-align: left; }
+}
+
+/* Petits écrans : champs lisibles (pas de zoom automatique sur iPhone), boutons faciles à toucher */
+@media (max-width: 575.98px) {
+  .form-control, .form-select { font-size: 16px; }
+  .btn-sm { padding: .4rem .7rem; }
+  .modal-dialog { margin: .75rem; }
+  .pagination { flex-wrap: wrap; justify-content: center; }
+}
+
+/* Bouton WhatsApp (paiement par lien wa.me) */
+.btn-whatsapp { background: #25d366; border-color: #25d366; color: #fff; box-shadow: 0 8px 18px rgba(37,211,102,.3); }
+.btn-whatsapp:hover, .btn-whatsapp:focus, .btn-whatsapp:active { background: #1ebe5b !important; border-color: #1ebe5b !important; color: #fff !important; }
+
+/* Badge « vendeur vérifié » */
+.verified-badge { display: inline-flex; align-items: center; gap: .25rem; color: #1d9bf0; font-weight: 800; font-size: .8em; vertical-align: middle; }
+.verified-badge i { font-size: 1.05em; }
+.verified-badge span { font-size: .78em; }

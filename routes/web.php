@@ -44,6 +44,43 @@ Route::redirect('/client', '/login');
 
 /*
 |--------------------------------------------------------------------------
+| PWA : manifeste de l'application installable (le service worker est le fichier public/sw.js)
+|--------------------------------------------------------------------------
+*/
+Route::get('/manifest.webmanifest', function () {
+    $root = rtrim(url('/'), '/') . '/';
+    $icon = fn (string $f) => asset('images/' . $f);
+
+    return response()->json([
+        'id'               => $root,
+        'name'             => 'E-Shop SN — Marketplace sénégalaise',
+        'short_name'       => 'E-Shop SN',
+        'description'      => 'Achetez auprès de vendeurs locaux et faites-vous livrer rapidement au Sénégal.',
+        'start_url'        => $root . '?source=pwa',
+        'scope'            => $root,
+        'display'          => 'standalone',
+        'background_color' => '#faf8ff',
+        'theme_color'      => '#7c3aed',
+        'lang'             => 'fr',
+        'dir'              => 'ltr',
+        'categories'       => ['shopping'],
+        'icons'            => [
+            ['src' => $icon('logo-icon-192.png'),     'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+            ['src' => $icon('logo-icon-512.png'),     'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+            ['src' => $icon('pwa-maskable-512.png'),  'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+        ],
+        'shortcuts'        => [
+            ['name' => 'Boutique',      'url' => route('shop.index'),   'icons' => [['src' => $icon('logo-icon-192.png'), 'sizes' => '192x192', 'type' => 'image/png']]],
+            ['name' => 'Mon panier',    'url' => route('cart.index'),   'icons' => [['src' => $icon('logo-icon-192.png'), 'sizes' => '192x192', 'type' => 'image/png']]],
+            ['name' => 'Mes commandes', 'url' => route('orders.index'), 'icons' => [['src' => $icon('logo-icon-192.png'), 'sizes' => '192x192', 'type' => 'image/png']]],
+        ],
+    ])->setEncodingOptions(JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+      ->header('Content-Type', 'application/manifest+json; charset=UTF-8')
+      ->header('Cache-Control', 'public, max-age=86400');
+})->name('pwa.manifest');
+
+/*
+|--------------------------------------------------------------------------
 | Boutique publique
 |--------------------------------------------------------------------------
 */
@@ -85,6 +122,15 @@ Route::middleware('auth')->group(function () {
     Route::get('/factures/{order}',        [InvoiceController::class, 'invoice'])->name('orders.invoice');
     Route::get('/bons-livraison/{order}',  [InvoiceController::class, 'deliveryNote'])->name('orders.delivery_note');
 
+    Route::post('/produits/{product}/alerte', [\App\Http\Controllers\ProductAlertController::class, 'toggle'])->name('alerts.toggle');
+
+    // Notifications push (abonnement du téléphone + texte des notifications)
+    Route::post('/push/subscribe',   [\App\Http\Controllers\PushController::class, 'subscribe'])->name('push.subscribe');
+    Route::post('/push/unsubscribe', [\App\Http\Controllers\PushController::class, 'unsubscribe'])->name('push.unsubscribe');
+    Route::get('/push/pending',      [\App\Http\Controllers\PushController::class, 'pending'])->name('push.pending');
+    Route::get('/push/diagnostic',   [\App\Http\Controllers\PushController::class, 'diagnostic'])->name('push.diagnostic');
+    Route::post('/push/test',        [\App\Http\Controllers\PushController::class, 'test'])->name('push.test');
+
     Route::get('/favoris',                 [FavoriteController::class, 'index'])->name('favorites.index');
     Route::post('/favoris/{product}',      [FavoriteController::class, 'toggle'])->name('favorites.toggle');
 
@@ -101,6 +147,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/{dispute}/arbitrage', [DisputeController::class, 'escalate'])->name('escalate');
         Route::post('/{dispute}/cloturer', [DisputeController::class, 'close'])->name('close');
         Route::post('/{dispute}/decision', [DisputeController::class, 'decide'])->name('decide');
+        Route::post('/{dispute}/retour',        [DisputeController::class, 'requestReturn'])->name('return');
+        Route::post('/{dispute}/retour-recu',   [DisputeController::class, 'confirmReturn'])->name('return.received');
+        Route::post('/{dispute}/remboursement', [DisputeController::class, 'approveRefund'])->name('refund.approve');
+        Route::post('/{dispute}/rembourse',     [DisputeController::class, 'markRefunded'])->name('refund.done');
     });
 
     Route::get('/annonces', [AnnouncementController::class, 'index'])->name('announcements.index');
@@ -149,11 +199,16 @@ Route::middleware(['auth', 'role:client'])->group(function () {
 |--------------------------------------------------------------------------
 */
 $manageRoutes = function (bool $isAdmin = false) {
-    // L'admin supervise le catalogue mais ne crée pas de produits et ne touche pas au stock
-    Route::resource('products', ManageProductController::class)->except($isAdmin ? ['show', 'create', 'store'] : ['show']);
-    Route::patch('products/{product}/toggle', [ManageProductController::class, 'toggle'])->name('products.toggle');
-    Route::patch('products/{product}/stock',  [ManageProductController::class, 'stock'])->name('products.stock');
-    Route::patch('products/{product}/availability', [ManageProductController::class, 'availability'])->name('products.availability');
+    if ($isAdmin) {
+        // L'admin MODÈRE le catalogue : il consulte, bloque/débloque ou supprime. Il ne crée ni ne modifie jamais un produit.
+        Route::resource('products', ManageProductController::class)->only(['index', 'destroy']);
+        Route::patch('products/{product}/block', [ManageProductController::class, 'block'])->name('products.block');
+    } else {
+        // Le vendeur gère ses produits : pas de stock chiffré, seulement disponible / en rupture.
+        Route::resource('products', ManageProductController::class)->except(['show']);
+        Route::patch('products/{product}/toggle', [ManageProductController::class, 'toggle'])->name('products.toggle');
+        Route::patch('products/{product}/availability', [ManageProductController::class, 'availability'])->name('products.availability');
+    }
 
     Route::resource('orders', ManageOrderController::class)->only(['index', 'show', 'update']);
 };
@@ -165,6 +220,10 @@ $manageRoutes = function (bool $isAdmin = false) {
 */
 Route::middleware(['auth', 'role:vendeur'])->prefix($portal['vendeur'])->name('vendeur.')->group(function () use ($manageRoutes) {
     Route::get('/dashboard', [VendeurDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/qr', [VendeurDashboardController::class, 'qr'])->name('qr');
+    Route::get('/statistiques',          [\App\Http\Controllers\Vendeur\VendeurStatsController::class, 'index'])->name('stats');
+    Route::get('/statistiques/export',   [\App\Http\Controllers\Vendeur\VendeurStatsController::class, 'export'])->name('stats.export');
+    Route::get('/statistiques/imprimer', [\App\Http\Controllers\Vendeur\VendeurStatsController::class, 'print'])->name('stats.print');
     $manageRoutes();
     Route::patch('orders/{order}/note', [ManageOrderController::class, 'note'])->name('orders.note');
 });
@@ -201,6 +260,16 @@ Route::middleware(['auth', 'role:admin'])->prefix($portal['admin'])->name('admin
     Route::post('users/{user}/reject',         [AdminUserController::class, 'reject'])->name('users.reject');
     Route::post('users/{user}/status',         [AdminUserController::class, 'toggleStatus'])->name('users.status');
     Route::post('users/{user}/reset-password', [AdminUserController::class, 'resetPassword'])->name('users.reset');
+    Route::post('users/{user}/role',           [AdminUserController::class, 'changeRole'])->name('users.role');
+    Route::post('users/{user}/verify',         [AdminUserController::class, 'verify'])->name('users.verify');
+
+    // Zones de livraison, journal d'activité, sauvegardes
+    Route::resource('zones', \App\Http\Controllers\Admin\AdminZoneController::class)->only(['index', 'store', 'update', 'destroy']);
+    Route::get('/journal', [\App\Http\Controllers\Admin\AdminActivityController::class, 'index'])->name('activity.index');
+    Route::get('/sauvegardes',                [\App\Http\Controllers\Admin\AdminBackupController::class, 'index'])->name('backups.index');
+    Route::post('/sauvegardes',               [\App\Http\Controllers\Admin\AdminBackupController::class, 'store'])->name('backups.store');
+    Route::get('/sauvegardes/{file}',         [\App\Http\Controllers\Admin\AdminBackupController::class, 'download'])->where('file', '[A-Za-z0-9_.\-]+')->name('backups.download');
+    Route::delete('/sauvegardes/{file}',      [\App\Http\Controllers\Admin\AdminBackupController::class, 'destroy'])->where('file', '[A-Za-z0-9_.\-]+')->name('backups.destroy');
 
     // Modération des avis
     Route::get('/avis', [AdminReviewController::class, 'index'])->name('reviews.index');

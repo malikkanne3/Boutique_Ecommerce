@@ -5,10 +5,13 @@ use App\Models\Product;
 
 /**
  * Panier en session. Clé d'une ligne : "{produit}:{variante}" (variante 0 = produit sans taille/couleur).
- * Prix, stock et disponibilité sont toujours recalculés depuis la base.
+ * Prix et disponibilité (disponible / en rupture) sont toujours recalculés depuis la base.
+ * Il n'y a pas de stock chiffré : la quantité n'est limitée que par MAX_QTY (anti-erreur de saisie).
  */
 class Cart
 {
+    public const MAX_QTY = 99;
+
     public static function key(int $productId, int $variantId = 0): string
     {
         return $productId . ':' . $variantId;
@@ -32,7 +35,7 @@ class Cart
             $vid = (int) $parts[1];
 
             $p = $products->get($pid);
-            if (! $p || ! $p->is_active || ! $p->is_available || ($p->seller && $p->seller->on_vacation)) {
+            if (! $p || ! $p->is_purchasable || ($p->seller && $p->seller->on_vacation)) {
                 continue;
             }
 
@@ -42,15 +45,12 @@ class Cart
                 if (! $variant) {
                     continue; // variante supprimée ou jamais choisie
                 }
-                $stock = (int) $variant->stock;
-            } else {
-                $stock = (int) $p->stock;
-            }
-            if ($stock < 1) {
-                continue;
+                if (! $variant->is_available) {
+                    continue; // combinaison en rupture
+                }
             }
 
-            $qty  = min(max((int) ($row['quantity'] ?? 1), 1), $stock);
+            $qty  = min(max((int) ($row['quantity'] ?? 1), 1), self::MAX_QTY);
             $unit = $p->priceForQty($qty);
             $newKey = self::key($pid, $variant ? $variant->id : 0);
 
@@ -60,7 +60,6 @@ class Cart
                 'product'    => $p,
                 'variant'    => $variant,
                 'quantity'   => $qty,
-                'stock'      => $stock,
                 'unit_price' => $unit,
                 'subtotal'   => $unit * $qty,
                 'saved'      => max(0, ((float) $p->price - $unit) * $qty),

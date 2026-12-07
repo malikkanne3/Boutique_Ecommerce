@@ -25,6 +25,7 @@ body.theme-client {           /* Violet : doux, boutique */
   --bg:#f7f4ff; --surface:#fff; --surface-2:#f3eeff; --border:#e6ddfb; --text:#1d1437; --muted:#6c6590;
   --accent:#7c3aed; --accent-dark:#6d28d9; --accent-rgb:124,58,237; --accent-soft:#ede9fe; --accent-2:#d946ef;
   --shadow:0 8px 24px rgba(124,58,237,.09); --head-bg:#fff;
+  --side-bg:linear-gradient(180deg,#5b21b6,#3b0f7a); --side-text:#ddd0fb; --side-active-bg:#fff; --side-active-text:#5b21b6; /* menu mobile (tiroir) */
 }
 
 body.dash {
@@ -222,7 +223,7 @@ body.dash .page-item.disabled .page-link { background: var(--surface-2); color: 
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 .rise { animation: rise .45s ease both; } .rise-2 { animation-delay: .08s; } .rise-3 { animation-delay: .16s; }
 .toast-zone { position: fixed; top: 1rem; right: 1rem; z-index: 2000; display: flex; flex-direction: column; gap: .6rem; }
-.toast-zone .toast { border: 0; border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.2); min-width: 280px; }
+.toast-zone .toast { border: 0; border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.2); }
 
 @media (max-width: 991.98px) {
   .side { transform: translateX(-100%); }
@@ -277,3 +278,98 @@ body.theme-admin .ui-card:hover { box-shadow: 0 14px 34px rgba(0,0,0,.45); }
 .chat-chip { display: flex; align-items: center; gap: .5rem; margin: .6rem .9rem 0; padding: .4rem .75rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: .82rem; font-weight: 700; width: fit-content; max-width: calc(100% - 1.8rem); }
 .chat-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chat-chip button { border: 0; background: none; color: inherit; font-size: 1.1rem; line-height: 1; padding: 0 .2rem; }
 .chat-main { min-width: 0; }
+
+
+/* =====================================================================
+   Responsive tableaux de bord
+   ===================================================================== */
+body.dash { overflow-x: hidden; }
+.main { min-width: 0; }
+.page-head > div:first-child { min-width: 0; }
+
+@media (max-width: 767.98px) {
+  .topbar { padding-top: .65rem; padding-bottom: .65rem; gap: .6rem; }
+  .topbar h1 { font-size: 1rem; }
+  .topbar .crumb { display: none; }
+  .page { padding-top: 1.1rem; padding-bottom: 5rem; }
+  .page-head { margin-bottom: 1rem; }
+  .page-head > .d-flex { width: 100%; }
+  .page-head > .d-flex .btn { flex: 1 1 auto; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+  .stat { padding: .85rem .8rem; gap: 10px; }
+  .stat-ico { width: 40px; height: 40px; font-size: 1.15rem; border-radius: 12px; }
+  .stat-value { font-size: 1.15rem; overflow-wrap: anywhere; }
+  .stat-label { font-size: .66rem; }
+  .ui-card-head, .ui-card-body { padding: .85rem 1rem; }
+  .hero-card { padding: 1.2rem; border-radius: 18px; }
+  .page > .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-left: -1rem; margin-right: -1rem; padding: 0 1rem .25rem; }
+  .page > .chips::-webkit-scrollbar { display: none; }
+  .page > .chips .chip { white-space: nowrap; flex-shrink: 0; }
+  .mission-top { flex-wrap: wrap; gap: .5rem; }
+  .steps .step { font-size: .62rem; }
+  .steps .step i { width: 30px; height: 30px; font-size: .8rem; }
+  .steps::before { top: 14px; }
+  .qa-grid { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+}
+@media (max-width: 420px) {
+  .kpis { grid-template-columns: 1fr; }
+}
+
+/* =====================================================================
+   Mobile — barre du bas (admin / vendeur), cartes produit, annonces & notifications
+   ===================================================================== */
+.layout-sidebar .bottom-nav { display: none; z-index: 1030; }
+.bottom-nav button { flex: 1; min-width: 0; background: none; border: 0; text-align: center; padding: .6rem 0 .5rem; color: var(--muted); font: inherit; font-size: .7rem; font-weight: 700; }
+.bottom-nav button i { display: block; font-size: 1.35rem; line-height: 1.2; }
+.bottom-nav a, .bottom-nav button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 2px; padding-right: 2px; }
+@media (max-width: 991.98px) {
+  .layout-sidebar .bottom-nav { display: flex; }
+  .layout-sidebar .page { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+}
+
+.ui-card-head { flex-wrap: wrap; gap: .35rem .75rem; }
+.d-flex > .flex-grow-1, .notif > .flex-grow-1 { min-width: 0; }
+.notif { overflow-wrap: anywhere; }
+.notif-ico { align-self: flex-start; }
+
+/* Carte produit (liste mobile) */
+.pc-list { display: grid; gap: .8rem; }
+.pc { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius, 18px); padding: .85rem; box-shadow: var(--shadow-sm, 0 2px 10px rgba(0,0,0,.04)); }
+.pc-top { display: flex; gap: .8rem; align-items: flex-start; }
+.pc-img { width: 76px; height: 76px; border-radius: 14px; object-fit: cover; flex-shrink: 0; background: var(--surface-2); }
+.pc-info { min-width: 0; flex: 1; }
+.pc-name { font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.pc-meta { color: var(--muted); font-size: .78rem; margin-top: .15rem; overflow-wrap: anywhere; }
+.pc-price { font-weight: 800; margin-top: .3rem; color: var(--accent); }
+.pc-old { color: var(--muted); font-weight: 500; font-size: .78rem; }
+.pc-pills { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+.pc-pills form { margin: 0; }
+.pc-reason { margin-top: .6rem; padding: .5rem .7rem; border-radius: 10px; background: rgba(239,68,68,.1); color: #b91c1c; font-size: .8rem; overflow-wrap: anywhere; }
+.pc-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; padding-top: .8rem; border-top: 1px dashed var(--border); }
+.pc-actions form { margin: 0; }
+.pc-actions .btn { white-space: nowrap; }
+.pc-actions > :nth-child(2) { flex: 1 1 auto; }
+.pc-actions > :nth-child(2) .btn { width: 100%; }
+.pc-actions > a.btn-soft { flex: 1 1 auto; text-align: center; }
+
+@media (max-width: 575.98px) {
+  .ui-card-body[style*="height:300px"] { height: 230px !important; }
+  .notif { padding: .85rem 1rem; gap: 12px; }
+  .notif-ico { width: 38px; height: 38px; }
+}
+
+
+/* =====================================================================
+   Espace client : même menu que les autres espaces sur mobile
+   (bouton Menu en haut, tiroir latéral, barre de navigation en bas)
+   ===================================================================== */
+.layout-topnav .bottom-nav { display: none; z-index: 1030; }
+@media (max-width: 991.98px) {
+  .layout-topnav .tabs { display: none; }
+  .layout-topnav .bottom-nav { display: flex; }
+  .layout-topnav .page { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+  .layout-topnav .topnav-in { padding: .6rem .9rem; gap: .5rem; }
+}
+@media (min-width: 992px) {
+  .layout-topnav .side, .layout-topnav .side-backdrop { display: none !important; }
+}

@@ -11,7 +11,7 @@ class ShopController extends Controller
 {
     public function index()
     {
-        $query = Product::active()->inStock()->with(['category', 'seller', 'variants']);
+        $query = Product::active()->available()->with(['category', 'seller', 'variants']);
 
         if (request('category')) {
             $query->byCategory(request('category'));
@@ -39,11 +39,11 @@ class ShopController extends Controller
         }
 
         $products   = $query->paginate(12)->withQueryString();
-        $categories = Category::withCount(['products' => fn ($q) => $q->where('is_active', true)->where('stock', '>', 0)])
+        $categories = Category::withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_blocked', false)->where('is_available', true)])
             ->orderBy('name')->get();
-        $allCount   = Product::active()->inStock()->count();
+        $allCount   = Product::active()->available()->count();
         $sellers    = User::where('role', 'vendeur')
-            ->whereHas('products', fn ($q) => $q->where('is_active', true))
+            ->whereHas('products', fn ($q) => $q->where('is_active', true)->where('is_blocked', false))
             ->orderBy('shop_name')->get();
 
         return view('shop.index', compact('products', 'categories', 'allCount', 'sellers'));
@@ -53,17 +53,18 @@ class ShopController extends Controller
     {
         $user = auth()->user();
         $canSeeHidden = $user && ($user->isAdmin() || (int) $product->seller_id === (int) $user->id);
-        abort_unless($product->is_active || $canSeeHidden, 404);
+        abort_unless($product->is_visible || $canSeeHidden, 404);
 
         $product->load(['category', 'seller', 'variants', 'images']);
 
-        $related = Product::active()->inStock()
+        $related = Product::active()->available()
             ->where('category_id', $product->category_id)
             ->where('id', '!=', $product->id)
             ->with(['category', 'seller', 'variants'])
             ->take(4)->get();
 
         RecentlyViewed::push($product->id);
+        \App\Support\ProductViews::record($product);
         $recent = RecentlyViewed::products($product->id, 6);
 
         $reviews = Review::with('user')->where('product_id', $product->id)->where('is_hidden', false)->latest()->take(10)->get();

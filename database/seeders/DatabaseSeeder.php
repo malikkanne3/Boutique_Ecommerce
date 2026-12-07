@@ -141,14 +141,13 @@ class DatabaseSeeder extends Seeder
                 ['name' => $categoryName]
             );
 
-            foreach ($products as [$name, $price, $stock, $image, $description]) {
+            foreach ($products as [$name, $price, , $image, $description]) {
                 Product::firstOrCreate(
                     ['slug' => \Illuminate\Support\Str::slug($name) . '-' . substr(md5($name), 0, 6)],
                     [
                         'category_id' => $category->id,
                         'name'        => $name,
                         'price'       => $price,
-                        'stock'       => $stock,
                         'image'       => $image,
                         'description' => $description,
                         'is_active'   => true,

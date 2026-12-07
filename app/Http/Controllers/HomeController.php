@@ -10,15 +10,15 @@ class HomeController extends Controller
 {
     public function index()
     {
-        $categories = Category::withCount(['products' => fn ($q) => $q->where('is_active', true)])
+        $categories = Category::withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_blocked', false)])
             ->orderBy('name')->get();
 
-        $featured    = Product::active()->inStock()->with(['category', 'seller', 'variants'])->latest()->take(8)->get();
-        $newProducts = Product::active()->inStock()->with(['category', 'seller', 'variants'])->latest()->skip(8)->take(8)->get();
+        $featured    = Product::active()->available()->with(['category', 'seller', 'variants'])->latest()->take(8)->get();
+        $newProducts = Product::active()->available()->with(['category', 'seller', 'variants'])->latest()->skip(8)->take(8)->get();
 
         $shops = User::where('role', 'vendeur')
-            ->whereHas('products', fn ($q) => $q->where('is_active', true))
-            ->withCount(['products' => fn ($q) => $q->where('is_active', true)])
+            ->whereHas('products', fn ($q) => $q->where('is_active', true)->where('is_blocked', false))
+            ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_blocked', false)])
             ->take(6)->get();
 
         $recent = RecentlyViewed::products(null, 6);

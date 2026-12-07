@@ -29,12 +29,12 @@ class RegisteredUserController extends Controller
             'phone'        => ['nullable', 'string', 'max:30'],
             'account_type' => ['required', 'in:client,vendeur'],
             'shop_name'    => ['required_if:account_type,vendeur', 'nullable', 'string', 'max:120'],
-            'photo'        => ['nullable', 'image', 'max:2048'],
+            'photo'        => ['nullable', 'image', 'max:8192'],
             'password'     => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
         $isVendeur = $request->account_type === 'vendeur';
-        $photoPath = $request->hasFile('photo') ? $request->file('photo')->store($isVendeur ? 'shops' : 'avatars', 'public') : null;
+        $photoPath = $request->hasFile('photo') ? \App\Support\ImageOptimizer::store($request->file('photo'), $isVendeur ? 'shops' : 'avatars', 'avatar') : null;
 
         // Seuls "client" et "vendeur" peuvent être choisis ; un vendeur doit d'abord être validé par un admin
         $user = User::create([

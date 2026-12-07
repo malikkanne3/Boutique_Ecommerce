@@ -19,6 +19,13 @@
                 </div>
                 @error('reason')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
 
+                <label class="form-label">Que souhaitez-vous ?</label>
+                <div class="chips mb-3">
+                    @foreach(\App\Models\Dispute::REQUESTS as $k => $l)
+                        <label class="chip" style="cursor:pointer"><input type="radio" name="request_type" value="{{ $k }}" class="form-check-input me-1" @checked(old('request_type', 'refund') === $k)>{{ $l }}</label>
+                    @endforeach
+                </div>
+
                 <div class="mb-3"><label class="form-label">Décrivez ce qui s'est passé</label>
                     <textarea name="description" rows="6" class="form-control @error('description') is-invalid @enderror" placeholder="Ex : le produit est arrivé avec l'écran fissuré…" required>{{ old('description') }}</textarea>
                     @error('description')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
@@ -34,7 +41,7 @@
     <div class="col-lg-5">
         <div class="ui-card rise"><div class="ui-card-head">Commande concernée</div>
             @foreach($order->products as $p)
-                <div class="d-flex align-items-center gap-3 p-3 border-bottom"><img class="thumb" src="{{ $p->image_url }}" alt=""><div class="small"><b>{{ $p->name }}</b><div class="text-muted">{{ $p->pivot->quantity }} × {{ number_format($p->pivot->price, 0, ',', ' ') }} FCFA</div></div></div>
+                <div class="d-flex align-items-center gap-3 p-3 border-bottom"><img class="thumb" src="{{ $p->thumb_url }}" alt=""><div class="small"><b>{{ $p->name }}</b><div class="text-muted">{{ $p->pivot->quantity }} × {{ number_format($p->pivot->price, 0, ',', ' ') }} FCFA</div></div></div>
             @endforeach
             <div class="p-3 small text-muted"><i class="bi bi-info-circle me-1"></i>Vous avez {{ (int) config('shop.dispute_days', 14) }} jours après la livraison pour signaler un problème.</div>
         </div>

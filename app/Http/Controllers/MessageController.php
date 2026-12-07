@@ -57,7 +57,8 @@ class MessageController extends Controller
 
         $message = Message::create($payload + ['sender_id' => auth()->id(), 'receiver_id' => $user->id]);
 
-        Notifier::notify($user->id, 'Nouveau message de ' . auth()->user()->name, $message->preview_text, 'chat-dots', 'info', '/messages/' . auth()->id(), auth()->id());
+        $unread = Message::where('sender_id', auth()->id())->where('receiver_id', $user->id)->where('is_read', false)->count();
+        Notifier::chat($user->id, auth()->user(), $message->preview_text, '/messages/' . auth()->id(), null, $unread);
 
         return redirect()->route('messages.conversation', $user);
     }
@@ -88,7 +89,7 @@ class MessageController extends Controller
             $dest = User::findOrFail($targetId);
             abort_unless($me->canMessage($dest), 403, 'Vous ne pouvez pas écrire à cette personne.');
             $m = Message::create($payload + ['sender_id' => $me->id, 'receiver_id' => $dest->id]);
-            Notifier::notify($dest->id, 'Nouveau message de ' . $me->name, $m->preview_text, 'chat-dots', 'info', '/messages/' . $me->id, $me->id);
+            Notifier::chat($dest->id, $me, $m->preview_text, '/messages/' . $me->id, null, Message::where('sender_id', $me->id)->where('receiver_id', $dest->id)->where('is_read', false)->count());
             return redirect()->route('messages.conversation', $dest)->with('success', 'Message transféré à ' . $dest->display_name . '.');
         }
 

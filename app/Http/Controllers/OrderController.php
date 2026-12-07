@@ -58,7 +58,7 @@ class OrderController extends Controller
         ]);
     }
 
-    /** « Racheter » : remet les mêmes articles dans le panier (dans la limite du stock). */
+    /** « Racheter » : remet les mêmes articles dans le panier (si les produits sont toujours disponibles). */
     public function reorder(Order $order)
     {
         abort_if((int) $order->user_id !== (int) auth()->id(), 403);
@@ -69,26 +69,24 @@ class OrderController extends Controller
         $missing = [];
 
         foreach ($order->products as $product) {
-            if (! $product->is_active || ! $product->is_available || $product->stock < 1) {
+            if (! $product->is_purchasable) {
                 $missing[] = $product->name;
                 continue;
             }
 
             $variantId = 0;
-            $stock = (int) $product->stock;
             if ($product->variants->isNotEmpty()) {
                 $variant = $product->variants->firstWhere('id', (int) $product->pivot->variant_id)
                     ?: $product->variants->first(fn ($v) => $v->size === $product->pivot->size && $v->color === $product->pivot->color);
-                if (! $variant || $variant->stock < 1) {
+                if (! $variant || ! $variant->is_available) {
                     $missing[] = $product->name . ($product->pivot->size || $product->pivot->color ? ' (' . trim($product->pivot->size . ' ' . $product->pivot->color) . ')' : '');
                     continue;
                 }
                 $variantId = $variant->id;
-                $stock = (int) $variant->stock;
             }
 
             $key = Cart::key($product->id, $variantId);
-            $cart[$key] = ['quantity' => min((int) ($cart[$key]['quantity'] ?? 0) + (int) $product->pivot->quantity, $stock)];
+            $cart[$key] = ['quantity' => min((int) ($cart[$key]['quantity'] ?? 0) + (int) $product->pivot->quantity, Cart::MAX_QTY)];
             $added++;
         }
 

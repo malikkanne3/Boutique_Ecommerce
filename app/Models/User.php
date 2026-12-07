@@ -17,6 +17,9 @@ class User extends Authenticatable
         'admin'   => 'Administrateur',
     ];
 
+    /** Rôles qu'un administrateur peut attribuer : jamais « client » (un client crée lui-même son compte). */
+    public const ASSIGNABLE_ROLES = ['vendeur', 'livreur', 'admin'];
+
     public const STATUSES = [
         'active'    => 'Actif',
         'pending'   => 'À valider',
@@ -25,7 +28,7 @@ class User extends Authenticatable
     ];
 
     protected $fillable = [
-        'name', 'email', 'password', 'role', 'phone', 'shop_name', 'address',
+        'name', 'email', 'password', 'role', 'phone', 'whatsapp_number', 'is_verified', 'verified_at', 'shop_name', 'address',
         'status', 'created_by', 'must_change_password',
         'avatar', 'shop_logo', 'address_lat', 'address_lng',
         'is_available', 'last_lat', 'last_lng', 'last_seen_at',
@@ -44,6 +47,8 @@ class User extends Authenticatable
             'vacation_until'       => 'date',
             'last_seen_at'         => 'datetime',
             'shop_hours'           => 'array',
+            'is_verified'          => 'boolean',
+            'verified_at'          => 'datetime',
         ];
     }
 
@@ -108,6 +113,22 @@ class User extends Authenticatable
             return (int) $this->created_by === (int) $admin->id;
         }
         return true;
+    }
+
+    /**
+     * Un admin peut changer le rôle de tous les livreurs, de tous les vendeurs et des admins qu'IL a créés.
+     * Jamais le sien, jamais celui d'un autre admin (même déjà présent sur la plateforme), jamais celui d'un client.
+     */
+    public function canChangeRoleBy(User $admin): bool
+    {
+        if ($this->id === $admin->id) {
+            return false;
+        }
+        return match ($this->role) {
+            'livreur', 'vendeur' => true,
+            'admin'              => (int) $this->created_by === (int) $admin->id,
+            default              => false,
+        };
     }
 
     /** Photo à afficher : photo perso, sinon logo de la boutique (vendeur). */

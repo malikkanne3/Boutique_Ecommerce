@@ -6,7 +6,9 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Notifier;
+use App\Support\Activity;
 use App\Support\Portal;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class AdminUserController extends Controller
@@ -76,7 +78,9 @@ class AdminUserController extends Controller
 
     public function create()
     {
-        return view('admin.users.create', ['preRole' => request('role', 'vendeur')]);
+        $pre = in_array(request('role'), User::ASSIGNABLE_ROLES, true) ? request('role') : 'vendeur';
+
+        return view('admin.users.create', ['preRole' => $pre]);
     }
 
     public function store()
@@ -85,7 +89,8 @@ class AdminUserController extends Controller
             'name'          => 'required|string|max:255',
             'email'         => 'required|email|unique:users,email',
             'phone'         => 'nullable|string|max:30',
-            'role'          => 'required|in:client,vendeur,livreur,admin',
+            // Un admin ne crée JAMAIS de compte client : le client crée lui-même son compte (inscription).
+            'role'          => 'required|in:vendeur,livreur,admin',
             'shop_name'     => 'required_if:role,vendeur|nullable|string|max:120',
             'password_mode' => 'required|in:generate,manual',
             'password'      => 'required_if:password_mode,manual|nullable|string|min:8|max:100',
@@ -109,13 +114,99 @@ class AdminUserController extends Controller
         $link = $this->loginLink($user);
         Notifier::mail($user->email, $user->name, '🚀 Bienvenue chez E-Shop SN — vos identifiants',
             '<h2>Bienvenue ' . e($user->name) . ' !</h2><p>Un compte <strong>' . $user->role_label . '</strong> a été créé pour vous.</p>'
-            . '<p>Email : <strong>' . e($user->email) . '</strong><br>Mot de passe provisoire : <strong>' . e($plain) . '</strong></p>'
+            . \App\Support\MailTemplate::note('<b>E-mail :</b> ' . e($user->email) . '<br><b>Mot de passe provisoire :</b> <span style="font-family:\'Courier New\',monospace;font-size:17px;font-weight:800;letter-spacing:1px">' . e($plain) . '</span>', 'info')
             . '<p style="text-align:center;margin:22px 0"><a href="' . e($link) . '" style="background:#7c3aed;color:#fff;padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:bold">Me connecter</a></p>'
             . '<p style="font-size:13px;color:#666">Vous devrez choisir votre propre mot de passe dès la première connexion. Gardez ce lien de connexion pour vous.</p>');
+
+        Activity::log('user.create', "Compte {$user->role} créé : {$user->name} ({$user->email})", $user);
 
         return redirect()->route('admin.users.index')
             ->with('success', "Compte {$user->role_label} créé pour {$user->name}.")
             ->with('generated_password', ['email' => $user->email, 'password' => $plain, 'link' => $link]);
+    }
+
+    /** Changement de rôle : livreurs, vendeurs, et admins créés par l'admin connecté (jamais les clients). */
+    public function changeRole(User $user)
+    {
+        $admin = auth()->user();
+
+        if (! $user->canChangeRoleBy($admin)) {
+            return back()->with('error', $user->isClient()
+                ? 'Le rôle d\'un client ne peut pas être modifié : un client gère son propre compte.'
+                : 'Vous ne pouvez changer que le rôle des livreurs, des vendeurs et des administrateurs que vous avez créés.');
+        }
+
+        $data = request()->validate([
+            'role'      => 'required|in:' . implode(',', User::ASSIGNABLE_ROLES),
+            'shop_name' => 'nullable|string|max:120',
+        ]);
+
+        $newRole = $data['role'];
+        $oldRole = $user->role;
+
+        if ($newRole === $oldRole) {
+            return back()->with('error', "{$user->name} a déjà ce rôle.");
+        }
+        if (! in_array($user->account_status, ['active', 'suspended'], true)) {
+            return back()->with('error', 'Validez ou refusez d\'abord la demande de ce compte avant de changer son rôle.');
+        }
+        if ($newRole === 'vendeur' && ! $user->shop_name && empty(trim((string) ($data['shop_name'] ?? '')))) {
+            return back()->with('error', 'Indiquez le nom de la boutique pour passer ce compte en vendeur.');
+        }
+
+        // On ne coupe pas un travail en cours : commandes d'un vendeur ou livraisons d'un livreur
+        if ($oldRole === 'vendeur' && Order::where('seller_id', $user->id)->whereIn('status', ['pending', 'confirmed', 'assigned', 'delivering', 'problem'])->exists()) {
+            return back()->with('error', "{$user->name} a encore des commandes en cours. Attendez qu'elles soient livrées ou annulées avant de changer son rôle.");
+        }
+        if ($oldRole === 'livreur' && Order::where('livreur_id', $user->id)->whereIn('status', ['assigned', 'delivering', 'problem'])->exists()) {
+            return back()->with('error', "{$user->name} a encore des livraisons en cours. Attendez qu'elles soient terminées avant de changer son rôle.");
+        }
+
+        DB::transaction(function () use ($user, $admin, $newRole, $oldRole, $data) {
+            $update = ['role' => $newRole];
+
+            if ($newRole === 'vendeur' && ! $user->shop_name) {
+                $update['shop_name'] = trim($data['shop_name']);
+            }
+            if ($newRole === 'admin') {
+                $update['created_by'] = $admin->id; // l'admin qui nomme un administrateur peut ensuite gérer son rôle
+            }
+            $user->update($update);
+
+            // Un ancien vendeur n'a plus de boutique : ses produits sont masqués (conservés pour l'historique des commandes)
+            if ($oldRole === 'vendeur') {
+                Product::where('seller_id', $user->id)->update(['is_active' => false]);
+            }
+        });
+
+        $user->refresh();
+        Activity::log('user.role', "Rôle de {$user->name} ({$user->email}) : {$oldRole} → {$user->role}", $user);
+        $link = $this->loginLink($user);
+
+        Notifier::notify($user->id, '🔄 Votre rôle a changé', "Votre compte est maintenant : {$user->role_label}.", 'person-badge', 'primary', null, $admin->id);
+        Notifier::mail($user->email, $user->name, '🔄 Votre rôle sur E-Shop SN a changé',
+            '<h2>Bonjour ' . e($user->name) . '</h2><p>Un administrateur a modifié votre rôle : vous êtes désormais <strong>' . e($user->role_label) . '</strong>.</p>'
+            . '<p style="text-align:center;margin:22px 0"><a href="' . e($link) . '" style="background:#7c3aed;color:#fff;padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:bold">Accéder à mon espace</a></p>'
+            . '<p style="font-size:13px;color:#666">Gardez ce lien de connexion pour vous. Vos identifiants (e-mail et mot de passe) ne changent pas.</p>');
+
+        return back()->with('success', "{$user->name} est maintenant {$user->role_label}." . ($oldRole === 'vendeur' ? ' Ses produits ont été masqués.' : ''));
+    }
+
+    /** Accorde ou retire le badge « vendeur vérifié » (après contrôle par l'administration). */
+    public function verify(User $user)
+    {
+        if (! $user->isVendeur() || $user->status !== 'active') {
+            return back()->with('error', 'Seul un vendeur actif peut recevoir le badge « vérifié ».');
+        }
+        $on = ! $user->is_verified;
+        $user->update(['is_verified' => $on, 'verified_at' => $on ? now() : null]);
+        Activity::log('user.verify', ($on ? 'Badge « vérifié » accordé à ' : 'Badge « vérifié » retiré à ') . "{$user->name} ({$user->shop_name})", $user);
+
+        if ($on) {
+            Notifier::notify($user->id, '✅ Boutique vérifiée', 'Félicitations ! Votre boutique porte désormais le badge « vendeur vérifié ». Vos clients vous feront plus confiance.', 'patch-check', 'success', null, auth()->id());
+        }
+
+        return back()->with('success', $on ? "{$user->display_name} est maintenant « vendeur vérifié »." : 'Badge « vérifié » retiré.');
     }
 
     public function approve(User $user)
@@ -124,6 +215,7 @@ class AdminUserController extends Controller
             return back()->with('error', 'Ce compte n\'est pas en attente de validation.');
         }
         $user->update(['status' => 'active']);
+        Activity::log('user.approve', "Boutique validée : {$user->name} ({$user->email})", $user);
 
         Notifier::mail($user->email, $user->name, '✅ Votre boutique est validée',
             '<h2>Félicitations ' . e($user->name) . ' !</h2><p>Votre boutique <strong>' . e($user->shop_name) . '</strong> a été validée. Vous pouvez dès maintenant vous connecter et publier vos produits.</p>'
@@ -139,6 +231,7 @@ class AdminUserController extends Controller
             return back()->with('error', 'Ce compte n\'est pas en attente de validation.');
         }
         $user->update(['status' => 'rejected']);
+        Activity::log('user.reject', "Demande refusée : {$user->name} ({$user->email})", $user);
 
         Notifier::mail($user->email, $user->name, 'Votre demande de boutique',
             '<h2>Bonjour ' . e($user->name) . '</h2><p>Après examen, votre demande d\'ouverture de boutique n\'a malheureusement pas pu être acceptée pour le moment.</p><p>Vous pouvez contacter l\'administration pour plus d\'informations.</p>');
@@ -157,6 +250,7 @@ class AdminUserController extends Controller
 
         $suspend = $user->account_status === 'active';
         $user->update(['status' => $suspend ? 'suspended' : 'active']);
+        Activity::log($suspend ? 'user.suspend' : 'user.activate', ($suspend ? 'Compte suspendu' : 'Compte réactivé') . " : {$user->name} ({$user->email})", $user);
 
         return back()->with('success', $suspend
             ? "Le compte de {$user->name} est désactivé. Il est déconnecté immédiatement."
@@ -171,9 +265,11 @@ class AdminUserController extends Controller
 
         $plain = Str::random(10);
         $user->update(['password' => $plain, 'must_change_password' => true]);
+        Activity::log('user.reset_password', "Mot de passe réinitialisé : {$user->name} ({$user->email})", $user);
 
         Notifier::mail($user->email, $user->name, '🔑 Votre mot de passe a été réinitialisé',
-            '<h2>Mot de passe réinitialisé</h2><p>Un administrateur a réinitialisé votre mot de passe.</p><p>Mot de passe provisoire : <strong>' . e($plain) . '</strong></p>'
+            '<h2>Mot de passe réinitialisé</h2><p>Un administrateur a réinitialisé votre mot de passe.</p></p>'
+            . \App\Support\MailTemplate::note('<b>Mot de passe provisoire :</b> <span style="font-family:\'Courier New\',monospace;font-size:17px;font-weight:800;letter-spacing:1px">' . e($plain) . '</span>', 'info')
             . '<p style="text-align:center;margin:22px 0"><a href="' . e($this->loginLink($user)) . '" style="background:#7c3aed;color:#fff;padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:bold">Me connecter</a></p>'
             . '<p style="font-size:13px;color:#666">Vous devrez en choisir un nouveau dès la connexion.</p>');
 
@@ -186,6 +282,7 @@ class AdminUserController extends Controller
         if ($r = $this->denied($user)) {
             return $r;
         }
+        Activity::log('user.delete', "Compte supprimé : {$user->name} ({$user->email}) — {$user->role_label}", $user);
         $user->delete();
         return redirect()->route('admin.users.index')->with('success', 'Compte supprimé. Son adresse e-mail est de nouveau disponible.');
     }

@@ -13,6 +13,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="{{ asset('css/components.css') }}?v={{ @filemtime(public_path('css/components.css')) }}" rel="stylesheet">
     <link href="{{ asset('css/storefront.css') }}?v={{ @filemtime(public_path('css/storefront.css')) }}" rel="stylesheet">
+    @include('partials.pwa-head', ['pwaTheme' => '#7c3aed'])
+    @stack('meta')
     @stack('styles')
 </head>
 <body class="store">
@@ -73,7 +75,7 @@
                 <p class="small">La marketplace sénégalaise : achetez auprès de vendeurs locaux et faites-vous livrer rapidement.</p>
             </div>
             <div class="col-6 col-lg-2"><h6>Acheter</h6>
-                <ul class="list-unstyled small"><li class="mb-2"><a href="{{ route('shop.index') }}">Tous les produits</a></li><li class="mb-2"><a href="{{ route('cart.index') }}">Mon panier</a></li><li class="mb-2"><a href="{{ route('orders.index') }}">Mes commandes</a></li></ul></div>
+                <ul class="list-unstyled small"><li class="mb-2"><a href="{{ route('shop.index') }}">Tous les produits</a></li><li class="mb-2"><a href="{{ route('cart.index') }}">Mon panier</a></li><li class="mb-2"><a href="{{ route('orders.index') }}">Mes commandes</a></li><li class="mb-2" data-pwa-install hidden><a href="#"><i class="bi bi-download me-1"></i>Installer l'application</a></li></ul></div>
             <div class="col-6 col-lg-3"><h6>Vendre</h6>
                 <ul class="list-unstyled small"><li class="mb-2"><a href="{{ route('register') }}">Ouvrir ma boutique</a></li></ul></div>
             <div class="col-lg-3"><h6>Contact</h6>

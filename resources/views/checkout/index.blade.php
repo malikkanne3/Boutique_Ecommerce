@@ -56,6 +56,16 @@
                     <iframe id="map" class="map-frame mt-3 {{ $lat && $lng ? '' : 'd-none' }}" loading="lazy" title="Votre position"></iframe>
                 </div>
 
+                @if($zones->isNotEmpty())
+                    <label class="form-label mt-3" for="delivery_zone_id">Zone de livraison</label>
+                    <select name="delivery_zone_id" id="delivery_zone_id" class="form-select @error('delivery_zone_id') is-invalid @enderror" required>
+                        <option value="">Choisir ma zone…</option>
+                        @foreach($zones as $z)<option value="{{ $z->id }}" data-fee="{{ $z->fee }}" @selected((int) old('delivery_zone_id') === $z->id)>{{ $z->name }} — {{ $z->formatted_fee }}{{ $z->eta ? ' ('.$z->eta.')' : '' }}</option>@endforeach
+                    </select>
+                    @error('delivery_zone_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    <div class="form-text">Les frais sont calculés par envoi (un envoi par vendeur).</div>
+                @endif
+
                 <label class="form-label mt-3">Indications pour le livreur <small class="text-muted">(facultatif)</small></label>
                 <input type="text" name="delivery_note" value="{{ old('delivery_note') }}" maxlength="255" class="form-control" placeholder="Ex : 2e étage, portail bleu, sonner 2 fois…">
             </div>
@@ -66,16 +76,16 @@
                 <div class="d-grid gap-2">
                     @foreach($methods as $key => $m)
                         <div class="pay-opt position-relative">
-                            <input type="radio" name="payment_method" id="pay-{{ $key }}" value="{{ $key }}" @checked(old('payment_method', 'cash') === $key)>
+                            <input type="radio" name="payment_method" id="pay-{{ $key }}" value="{{ $key }}" @checked(old('payment_method', 'wave') === $key)>
                             <label for="pay-{{ $key }}"><i class="bi bi-{{ $m['icon'] }}"></i><span><b>{{ $m['label'] }}</b><small>{{ $m['hint'] }}</small></span></label>
                         </div>
                     @endforeach
                 </div>
                 @error('payment_method')<div class="text-danger small mt-2">{{ $message }}</div>@enderror
-                <div class="small text-muted mt-3"><i class="bi bi-info-circle me-1"></i>Aucun paiement n'est prélevé maintenant : vous payez à la réception de votre commande.</div>
+                <div class="small text-muted mt-3"><i class="bi bi-info-circle me-1"></i>Aucun paiement n'est prélevé sur le site. Juste après votre commande, un bouton <b>WhatsApp</b> vous permet de demander au vendeur le lien de paiement <b>Wave</b> ou <b>Orange Money</b>.</div>
             </div>
 
-            <button class="btn btn-primary btn-lg w-100"><i class="bi bi-bag-check me-2"></i>Confirmer ma commande · {{ number_format($total, 0, ',', ' ') }} FCFA</button>
+            <button class="btn btn-primary btn-lg w-100"><i class="bi bi-bag-check me-2"></i>Confirmer ma commande · <span id="place-order-total">{{ number_format($total, 0, ',', ' ') }} FCFA</span></button>
             <a href="{{ route('cart.index') }}" class="btn btn-link w-100 mt-1">← Modifier mon panier</a>
         </div>
 
@@ -87,7 +97,7 @@
                     <div class="small fw-bold mb-2" style="color:var(--accent)"><i class="bi bi-shop me-1"></i>{{ $lines->first()->product->seller_name }}</div>
                     @foreach($lines as $line)
                         <div class="d-flex gap-3 align-items-center mb-3">
-                            <img src="{{ $line->product->image_url }}" style="width:56px;height:56px;border-radius:12px;object-fit:cover" alt="">
+                            <img src="{{ $line->product->thumb_url }}" style="width:56px;height:56px;border-radius:12px;object-fit:cover" alt="">
                             <div class="flex-grow-1 small">
                                 <div class="fw-bold">{{ $line->product->name }}</div>
                                 @if($line->variant)<div>@if($line->variant->size)<span class="var-chip">{{ $line->variant->size }}</span>@endif @if($line->variant->color)<span class="var-chip">{{ $line->variant->color }}</span>@endif</div>@endif
@@ -101,8 +111,12 @@
                 <hr>
                 <div class="d-flex justify-content-between small mb-1"><span class="text-muted">Articles</span><b>{{ $items->sum('quantity') }}</b></div>
                 @if($savings > 0)<div class="d-flex justify-content-between small mb-1"><span class="text-muted">Économies</span><b class="text-success">- {{ number_format($savings, 0, ',', ' ') }} FCFA</b></div>@endif
-                <div class="d-flex justify-content-between small mb-2"><span class="text-muted">Livraison</span><b>À convenir avec le vendeur</b></div>
-                <div class="d-flex justify-content-between align-items-center"><span class="fw-bold">Total à payer</span><span class="fs-4 fw-bold text-accent">{{ number_format($total, 0, ',', ' ') }} FCFA</span></div>
+                @if($zones->isNotEmpty())
+                    <div class="d-flex justify-content-between small mb-2"><span class="text-muted">Livraison{{ $groups->count() > 1 ? ' ('.$groups->count().' envois)' : '' }}</span><b id="fee-line">Choisissez votre zone</b></div>
+                @else
+                    <div class="d-flex justify-content-between small mb-2"><span class="text-muted">Livraison</span><b>À convenir avec le vendeur</b></div>
+                @endif
+                <div class="d-flex justify-content-between align-items-center"><span class="fw-bold">Total à payer</span><span class="fs-4 fw-bold text-accent" id="grand-total" data-base="{{ (int) $total }}" data-shipments="{{ $groups->count() }}">{{ number_format($total, 0, ',', ' ') }} FCFA</span></div>
                 @if($groups->count() > 1)<div class="alert alert-info small py-2 mt-3 mb-0">Commande répartie en {{ $groups->count() }} envois (un par vendeur).</div>@endif
             </div>
         </div>
@@ -111,6 +125,21 @@
 @endsection
 
 @push('scripts')
+<script>
+(function () { // Frais de livraison : met à jour le total quand la zone change
+    var sel = document.getElementById('delivery_zone_id'), total = document.getElementById('grand-total'), line = document.getElementById('fee-line'), btn = document.getElementById('place-order-total');
+    if (!sel || !total) return;
+    function fmt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') + ' FCFA'; }
+    function upd() {
+        var opt = sel.options[sel.selectedIndex], base = parseInt(total.dataset.base, 10), n = parseInt(total.dataset.shipments, 10) || 1;
+        if (!opt || !opt.value) { line.textContent = 'Choisissez votre zone'; total.textContent = fmt(base); if (btn) btn.textContent = fmt(base); return; }
+        var fee = parseInt(opt.dataset.fee, 10) || 0, all = fee * n;
+        line.textContent = all > 0 ? fmt(all) : 'Gratuite';
+        total.textContent = fmt(base + all); if (btn) btn.textContent = fmt(base + all);
+    }
+    sel.addEventListener('change', upd); upd();
+})();
+</script>
 <script>
 (function () {
     var lat = document.getElementById('lat'), lng = document.getElementById('lng'), box = document.getElementById('loc-box');

@@ -35,7 +35,7 @@
     <div class="col-md-2"><button class="btn btn-soft w-100"><i class="bi bi-search me-1"></i>Rechercher</button></div>
 </form>
 
-<div class="ui-card rise"><div class="table-responsive"><table class="table table-ui table-hover">
+<div class="ui-card rise"><div class="table-responsive"><table class="table table-ui table-hover table-stack">
     <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Statut</th><th>Commandes</th><th>Inscrit le</th><th class="text-end">Actions</th></tr></thead>
     <tbody>
     @forelse($users as $u)
@@ -43,10 +43,11 @@
             $st = $u->account_status;
             $stClass = ['active' => 'pill-ok', 'pending' => 'pill-warn', 'suspended' => 'pill-off', 'rejected' => 'pill-bad'][$st] ?? 'pill-off';
             $can = $u->canBeManagedBy(auth()->user());
+            $canRole = $u->canChangeRoleBy(auth()->user());
         @endphp
         <tr>
             <td><div class="d-flex align-items-center gap-3"><x-avatar :user="$u" size="sm" />
-                <div><a href="{{ route('admin.users.show', $u) }}" class="fw-bold text-reset">{{ $u->name }}</a>@if($u->isVendeur() && $u->shop_name)<small class="text-muted"> · {{ $u->shop_name }}</small>@endif
+                <div><a href="{{ route('admin.users.show', $u) }}" class="fw-bold text-reset">{{ $u->name }}</a><x-verified-badge :user="$u" />@if($u->isVendeur() && $u->shop_name)<small class="text-muted"> · {{ $u->shop_name }}</small>@endif
                 <div class="small text-muted">{{ $u->email }}</div></div></div></td>
             <td><x-role-badge :role="$u->role" /></td>
             <td><span class="pill {{ $stClass }}">{{ $u->status_label }}</span>@if($u->must_change_password)<div class="small text-muted mt-1"><i class="bi bi-key"></i> mdp provisoire</div>@endif</td>
@@ -58,6 +59,14 @@
                     <form action="{{ route('admin.users.reject', $u) }}" method="POST" class="d-inline" data-confirm="Refuser la demande de {{ $u->name }} ?">@csrf<button class="btn btn-outline-danger btn-sm">Refuser</button></form>
                 @endif
                 <a href="{{ route('admin.users.show', $u) }}" class="btn btn-soft btn-sm" title="Détails"><i class="bi bi-eye"></i></a>
+                @if($u->isVendeur() && $st === 'active')
+                    <form action="{{ route('admin.users.verify', $u) }}" method="POST" class="d-inline" data-no-loading>@csrf
+                        <button class="btn btn-ghost btn-sm" title="{{ $u->is_verified ? 'Retirer le badge vérifié' : 'Accorder le badge vérifié' }}"><i class="bi bi-patch-check{{ $u->is_verified ? '-fill' : '' }}" @if($u->is_verified) style="color:#1d9bf0" @endif></i></button></form>
+                @endif
+                @if($canRole && in_array($st, ['active', 'suspended']))
+                    <button type="button" class="btn btn-ghost btn-sm" title="Changer le rôle" data-bs-toggle="modal" data-bs-target="#roleModal"
+                            data-action="{{ route('admin.users.role', $u) }}" data-name="{{ $u->name }}" data-role="{{ $u->role }}" data-role-label="{{ $u->role_label }}" data-has-shop="{{ $u->shop_name ? 1 : 0 }}"><i class="bi bi-person-gear"></i></button>
+                @endif
                 @if($can)
                     @if(in_array($st, ['active', 'suspended']))
                         <form action="{{ route('admin.users.status', $u) }}" method="POST" class="d-inline" data-confirm="{{ $st === 'active' ? 'Désactiver le compte de '.$u->name.' ? Il sera déconnecté immédiatement.' : 'Réactiver le compte de '.$u->name.' ?' }}">@csrf
@@ -74,4 +83,5 @@
     </tbody>
 </table></div></div>
 <div class="mt-4 d-flex justify-content-center">{{ $users->links() }}</div>
+@include('admin.users._role-modal')
 @endsection

@@ -6,7 +6,7 @@
     <x-slot:actions><a href="{{ route('admin.categories.create') }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Nouvelle catégorie</a></x-slot:actions>
 </x-page-head>
 
-<div class="ui-card rise"><div class="table-responsive"><table class="table table-ui table-hover">
+<div class="ui-card rise"><div class="table-responsive"><table class="table table-ui table-hover table-stack">
     <thead><tr><th>Nom</th><th>Description</th><th>Produits</th><th class="text-end">Actions</th></tr></thead>
     <tbody>
     @forelse($categories as $c)

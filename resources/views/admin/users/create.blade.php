@@ -12,10 +12,11 @@
     <div class="ui-card-body row g-3">
         <div class="col-12"><label class="form-label">Type de compte</label>
             <div class="chips">
-                @foreach(['vendeur' => 'Vendeur', 'livreur' => 'Livreur', 'client' => 'Client', 'admin' => 'Administrateur'] as $k => $l)
+                @foreach(['vendeur' => 'Vendeur', 'livreur' => 'Livreur', 'admin' => 'Administrateur'] as $k => $l)
                     <label class="chip" style="cursor:pointer"><input type="radio" name="role" value="{{ $k }}" class="form-check-input me-1" @checked(old('role', $preRole) === $k)>{{ $l }}</label>
                 @endforeach
-            </div>@error('role')<div class="text-danger small mt-1">{{ $message }}</div>@enderror</div>
+            </div>@error('role')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
+            <small class="text-muted d-block mt-2"><i class="bi bi-info-circle me-1"></i>Les comptes clients ne se créent pas ici : chaque client crée lui-même son compte depuis la page d'inscription.</small></div>
         <div class="col-12" id="shop-wrap"><label class="form-label">Nom de la boutique <small class="text-muted">(vendeur)</small></label>
             <input type="text" name="shop_name" value="{{ old('shop_name') }}" class="form-control @error('shop_name') is-invalid @enderror">@error('shop_name')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
         <div class="col-md-6"><label class="form-label">Nom complet</label>

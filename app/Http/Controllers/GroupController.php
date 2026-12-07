@@ -31,15 +31,12 @@ class GroupController extends Controller
         abort_unless($group->isCreator(auth()->user()), 403, 'Seul le créateur du groupe peut faire cela.');
     }
 
-    /** Notifie les autres membres (une seule notification non lue par groupe). */
+    /** Notifie les autres membres (une seule notification non lue par groupe, mise à jour à chaque message). */
     public static function notifyMembers(ChatGroup $group, User $sender, GroupMessage $message): void
     {
         $link = '/groupes/' . $group->id;
         foreach ($group->members()->where('users.id', '!=', $sender->id)->pluck('users.id') as $uid) {
-            $already = Notification::where('user_id', $uid)->where('link', $link)->where('is_read', false)->exists();
-            if (! $already) {
-                Notifier::notify($uid, '👥 ' . $group->name, $sender->name . ' : ' . $message->preview_text, 'people', 'info', $link, $sender->id);
-            }
+            Notifier::chat($uid, $sender, $message->preview_text, $link, $group->name);
         }
     }
 

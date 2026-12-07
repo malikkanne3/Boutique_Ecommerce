@@ -17,45 +17,42 @@ class CartController extends Controller
 
     public function add(Product $product)
     {
-        abort_unless($product->is_active, 404);
+        abort_unless($product->is_visible, 404);
         $product->load('variants');
 
         $product->loadMissing('seller');
         if ($product->seller && $product->seller->on_vacation) {
             return back()->with('error', 'Cette boutique est en vacances : vous ne pouvez pas commander pour le moment.');
         }
-        if (! $product->is_available) {
-            return back()->with('error', 'Ce produit est actuellement indisponible.');
+        if (! $product->is_available || ! $product->has_available_option) {
+            return back()->with('error', 'Ce produit est actuellement en rupture.');
         }
 
         $qty       = max(1, (int) request('quantity', 1));
         $variantId = 0;
-        $stock     = (int) $product->stock;
 
         if ($product->variants->isNotEmpty()) {
             $variant = $product->variants->firstWhere('id', (int) request('variant'));
             if (! $variant) {
                 return back()->with('error', 'Choisissez une taille et/ou une couleur avant d\'ajouter au panier.');
             }
+            if (! $variant->is_available) {
+                return back()->with('error', 'Cette option est actuellement en rupture.');
+            }
             $variantId = $variant->id;
-            $stock     = (int) $variant->stock;
-        }
-
-        if ($stock < 1) {
-            return back()->with('error', 'Cette option est en rupture de stock.');
         }
 
         $key     = Cart::key($product->id, $variantId);
         $cart    = session()->get('cart', []);
         $current = (int) ($cart[$key]['quantity'] ?? 0);
         $wanted  = $current + $qty;
-        $new     = min($wanted, $stock);
+        $new     = min($wanted, Cart::MAX_QTY);
 
         $cart[$key] = ['quantity' => $new];
         session()->put('cart', $cart);
 
         if ($wanted > $new) {
-            return back()->with('success', "Stock limité : {$new} exemplaire(s) dans votre panier.");
+            return back()->with('success', "Quantité maximale par article : {$new} exemplaires dans votre panier.");
         }
         return back()->with('success', '« ' . $product->name . ' » ajouté au panier 🛒');
     }
@@ -70,7 +67,7 @@ class CartController extends Controller
             if ($qty < 1) {
                 unset($cart[$key]);
             } else {
-                $cart[$key]['quantity'] = $qty; // plafonné au stock par Cart::items()
+                $cart[$key]['quantity'] = $qty; // plafonné par Cart::items()
             }
             session()->put('cart', $cart);
         }

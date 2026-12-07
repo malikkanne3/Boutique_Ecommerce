@@ -3,10 +3,10 @@
 
 @section('content')
 @php
-    $variantsData = $product->variants->map(fn ($v) => ['id' => $v->id, 'size' => $v->size, 'color' => $v->color, 'stock' => (int) $v->stock])->values();
+    $variantsData = $product->variants->map(fn ($v) => ['id' => $v->id, 'size' => $v->size, 'color' => $v->color, 'available' => (bool) $v->is_available])->values();
     $sizes  = $product->sizes;
     $colors = $product->colors;
-    $canBuy = $product->is_available && $product->stock > 0 && ! $onVacation;
+    $canBuy = $product->is_visible && $product->is_available && $product->has_available_option && ! $onVacation;
 @endphp
 <div class="container" style="max-width:1140px">
     <nav class="small mb-3 text-muted">
@@ -25,7 +25,8 @@
         </div>
 
         <div class="col-md-6 rise">
-            @if(! $product->is_active)<div class="alert alert-warning py-2">Produit masqué : visible uniquement par son vendeur et les admins.</div>@endif
+            @if($product->is_blocked)<div class="alert alert-danger py-2"><i class="bi bi-slash-circle me-1"></i>Produit bloqué par l'administration : visible uniquement par son vendeur et les admins.@if($product->blocked_reason) Motif : {{ $product->blocked_reason }}@endif</div>
+            @elseif(! $product->is_active)<div class="alert alert-warning py-2">Produit masqué : visible uniquement par son vendeur et les admins.</div>@endif
             @if($product->category)<span class="badge rounded-pill bg-light text-accent border mb-2">{{ $product->category->name }}</span>@endif
             <div class="d-flex justify-content-between align-items-start gap-3">
                 <h1 class="fw-bold" style="letter-spacing:-.03em">{{ $product->name }}</h1>
@@ -43,7 +44,7 @@
 
             <div class="d-flex align-items-center gap-2 text-muted small mb-3">
                 @if($product->seller)<x-avatar :user="$product->seller" size="sm" />@else<i class="bi bi-shop text-accent"></i>@endif
-                <span>Vendu par <a href="{{ $product->seller ? route('shops.show', $product->seller) : route('shop.index') }}" class="fw-bold">{{ $product->seller_name }}</a>
+                <span>Vendu par <a href="{{ $product->seller ? route('shops.show', $product->seller) : route('shop.index') }}" class="fw-bold">{{ $product->seller_name }}</a><x-verified-badge :user="$product->seller" label />
                     @if($product->seller && $product->seller->seller_rating_count > 0)<span class="ms-1"><x-stars :value="$product->seller->seller_rating_avg" :count="$product->seller->seller_rating_count" size=".8rem" /></span>@endif</span>
             </div>
 
@@ -85,10 +86,9 @@
                 @endif
 
                 <div class="mb-3" id="stock-line">
-                    @if(! $canBuy)<span class="text-danger fw-bold"><i class="bi bi-x-circle-fill me-1"></i>Rupture de stock</span>
+                    @if(! $canBuy)<span class="text-danger fw-bold"><i class="bi bi-x-circle-fill me-1"></i>{{ $onVacation ? 'Boutique en vacances' : 'En rupture' }}</span>
                     @elseif($sizes->isEmpty() && $colors->isEmpty())
-                        @if($product->is_low_stock)<span class="stock-low"><i class="bi bi-exclamation-circle-fill me-1"></i>Plus que {{ $product->stock }} en stock !</span>
-                        @else<span class="stock-ok"><i class="bi bi-check-circle-fill me-1"></i>Disponible ({{ $product->stock }} en stock)</span>@endif
+                        <span class="stock-ok"><i class="bi bi-check-circle-fill me-1"></i>Disponible</span>
                     @else<span class="text-muted"><i class="bi bi-hand-index me-1"></i>Choisissez vos options pour voir la disponibilité</span>@endif
                 </div>
 
@@ -96,7 +96,7 @@
                     <div class="d-flex flex-wrap gap-3 align-items-center">
                         <div class="qty" data-qty>
                             <button type="button" data-qty-minus aria-label="Moins">−</button>
-                            <input type="number" name="quantity" id="qty-input" value="1" min="1" max="{{ $product->stock }}" aria-label="Quantité">
+                            <input type="number" name="quantity" id="qty-input" value="1" min="1" max="{{ \App\Support\Cart::MAX_QTY }}" aria-label="Quantité">
                             <button type="button" data-qty-plus aria-label="Plus">+</button>
                         </div>
                         <button class="btn btn-primary btn-lg px-4 flex-grow-1" id="add-btn"><i class="bi bi-cart-plus me-2"></i>Ajouter au panier</button>
@@ -111,6 +111,32 @@
                     <div class="small text-muted mt-3"><i class="bi bi-chat-dots me-1"></i>Vous pourrez écrire au vendeur dès votre première commande chez lui.</div>
                 @endif
             @endauth
+
+            @php
+                $waNumber = ($product->seller ? \App\Support\Whatsapp::normalize($product->seller->whatsapp_number) : null) ?: \App\Support\Whatsapp::platformNumber();
+                $waBase   = 'Bonjour, je suis intéressé(e) par « ' . $product->name . ' » (' . $product->formatted_price . ").\n" . route('shop.show', $product);
+                $shareText = $product->name . ' — ' . $product->formatted_price . ' sur E-Shop SN';
+            @endphp
+            <div class="d-grid gap-2 mt-3">
+                @if($waNumber)
+                    <a id="wa-ask" href="{{ \App\Support\Whatsapp::link($waNumber, $waBase . "\nEst-il disponible ?") }}" target="_blank" rel="noopener" class="btn btn-whatsapp"
+                       data-number="{{ $waNumber }}" data-base="{{ $waBase }}"><i class="bi bi-whatsapp me-2"></i>{{ $canBuy ? 'Commander / poser une question sur WhatsApp' : 'Poser une question sur WhatsApp' }}</a>
+                @endif
+                <button type="button" id="share-btn" class="btn btn-ghost" data-title="{{ $product->name }}" data-text="{{ $shareText }}" data-url="{{ route('shop.show', $product) }}" data-image="{{ url($product->image_url) }}"><i class="bi bi-share me-2"></i>Partager (WhatsApp, statuts, groupes)</button>
+            </div>
+
+            {{-- « Prévenez-moi quand c'est de nouveau disponible » --}}
+            @if(! $canBuy && ! $onVacation && $product->is_visible)
+                @auth
+                    @if(auth()->user()->isClient())
+                        @php $alerted = \App\Models\ProductAlert::where('user_id', auth()->id())->where('product_id', $product->id)->exists(); @endphp
+                        <form method="POST" action="{{ route('alerts.toggle', $product) }}" class="mt-2" data-no-loading>@csrf
+                            <button class="btn {{ $alerted ? 'btn-soft' : 'btn-primary' }} w-100"><i class="bi bi-bell{{ $alerted ? '-fill' : '' }} me-2"></i>{{ $alerted ? 'Vous serez prévenu(e) — annuler l\'alerte' : 'Prévenez-moi quand c\'est de nouveau disponible' }}</button></form>
+                    @endif
+                @else
+                    <a href="{{ route('login') }}" class="btn btn-primary w-100 mt-2"><i class="bi bi-bell me-2"></i>Connectez-vous pour être prévenu(e) du retour en stock</a>
+                @endauth
+            @endif
 
             <div class="row g-2 mt-4 small text-muted">
                 <div class="col-6"><i class="bi bi-truck text-accent me-1"></i>Livraison par nos partenaires</div>
@@ -183,12 +209,12 @@
         document.getElementById('size-sel') && (document.getElementById('size-sel').textContent = size ? '— ' + size : '');
         document.getElementById('color-sel') && (document.getElementById('color-sel').textContent = color ? '— ' + color : '');
 
-        // Désactive les options sans stock compte tenu de l'autre choix
+        // Désactive les options en rupture compte tenu de l'autre choix
         form.querySelectorAll('input[name=size_pick]').forEach(function (i) {
-            i.disabled = !variants.some(function (v) { return v.size === i.value && v.stock > 0 && (!color || v.color === color); });
+            i.disabled = !variants.some(function (v) { return v.size === i.value && v.available && (!color || v.color === color); });
         });
         form.querySelectorAll('input[name=color_pick]').forEach(function (i) {
-            i.disabled = !variants.some(function (v) { return v.color === i.value && v.stock > 0 && (!size || v.size === size); });
+            i.disabled = !variants.some(function (v) { return v.color === i.value && v.available && (!size || v.size === size); });
         });
 
         var ready = (!hasSize || size) && (!hasColor || color);
@@ -196,11 +222,8 @@
         vid.value = match ? match.id : '';
 
         if (!ready) { line.innerHTML = '<span class="text-muted"><i class="bi bi-hand-index me-1"></i>Choisissez ' + (hasSize && !size ? 'une taille' : 'une couleur') + '</span>'; if (btn) btn.disabled = true; return; }
-        if (!match || match.stock < 1) { line.innerHTML = '<span class="text-danger fw-bold"><i class="bi bi-x-circle-fill me-1"></i>Cette combinaison est en rupture</span>'; if (btn) btn.disabled = true; return; }
-        line.innerHTML = match.stock <= 5
-            ? '<span class="stock-low"><i class="bi bi-exclamation-circle-fill me-1"></i>Plus que ' + match.stock + ' disponible(s) !</span>'
-            : '<span class="stock-ok"><i class="bi bi-check-circle-fill me-1"></i>Disponible (' + match.stock + ' en stock)</span>';
-        if (qty) { qty.max = match.stock; if (+qty.value > match.stock) qty.value = match.stock; }
+        if (!match || !match.available) { line.innerHTML = '<span class="text-danger fw-bold"><i class="bi bi-x-circle-fill me-1"></i>Cette combinaison est en rupture</span>'; if (btn) btn.disabled = true; return; }
+        line.innerHTML = '<span class="stock-ok"><i class="bi bi-check-circle-fill me-1"></i>Disponible</span>';
         if (btn) btn.disabled = false;
     }
     form.addEventListener('change', refresh);
@@ -208,4 +231,55 @@
 })();
 </script>
 @endif
+@endpush
+
+
+@push('meta')
+    <meta property="og:type" content="product">
+    <meta property="og:site_name" content="E-Shop SN">
+    <meta property="og:locale" content="fr_FR">
+    <meta property="og:title" content="{{ $product->name }} — {{ $product->formatted_price }}">
+    <meta property="og:description" content="{{ \Illuminate\Support\Str::limit(trim(preg_replace('/\s+/', ' ', strip_tags((string) $product->description))), 150) ?: 'Disponible sur E-Shop SN, livraison au Sénégal.' }}">
+    <meta property="og:image" content="{{ url($product->image_url) }}">
+    <meta property="og:url" content="{{ route('shop.show', $product) }}">
+    <meta property="product:price:amount" content="{{ (int) $product->price }}">
+    <meta property="product:price:currency" content="XOF">
+    <meta name="twitter:card" content="summary_large_image">
+@endpush
+
+@push('scripts')
+<script>
+(function () {
+    // Bouton WhatsApp : ajoute la taille / couleur choisie dans le message
+    var ask = document.getElementById('wa-ask');
+    function picked(name) { var r = document.querySelector('input[name="' + name + '"]:checked'); return r ? r.value : ''; }
+    function updateAsk() {
+        if (!ask) return;
+        var extra = [], s = picked('size_pick'), c = picked('color_pick');
+        if (s) extra.push('Taille : ' + s);
+        if (c) extra.push('Couleur : ' + c);
+        var msg = ask.dataset.base + (extra.length ? '\n' + extra.join(' · ') : '') + '\nEst-il disponible ?';
+        ask.href = 'https://wa.me/' + ask.dataset.number + '?text=' + encodeURIComponent(msg);
+    }
+    document.addEventListener('change', function (e) { if (e.target && /^(size|color)_pick$/.test(e.target.name)) updateAsk(); });
+
+    // Partage en un geste : image + prix + lien (feuille de partage du téléphone), sinon lien WhatsApp
+    var btn = document.getElementById('share-btn');
+    if (!btn) return;
+    btn.addEventListener('click', async function () {
+        var title = btn.dataset.title, text = btn.dataset.text, url = btn.dataset.url, img = btn.dataset.image;
+        try {
+            if (navigator.canShare && img) {
+                try {
+                    var res = await fetch(img), blob = await res.blob();
+                    var file = new File([blob], 'produit.jpg', { type: blob.type || 'image/jpeg' });
+                    if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: title, text: text + '\n' + url }); return; }
+                } catch (e) { if (e && e.name === 'AbortError') return; }
+            }
+            if (navigator.share) { await navigator.share({ title: title, text: text, url: url }); return; }
+        } catch (e) { if (e && e.name === 'AbortError') return; }
+        window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
+    });
+})();
+</script>
 @endpush

@@ -4,6 +4,7 @@
     $exNotifs = \App\Models\Notification::with('actor')->where('user_id', $exUser->id)->latest()->take(5)->get();
     $exAnn = $exUser->isAdmin() ? collect() : \App\Models\Announcement::whereIn('audience', ['all', $exUser->isVendeur() ? 'vendeur' : ($exUser->isLivreur() ? 'livreur' : 'client')])->latest()->take(3)->get();
 @endphp
+@include('partials.push-card', ['mode' => 'compact'])
 <div class="row g-4 mt-1">
     <div class="col-lg-{{ $exUser->isAdmin() ? '12' : '7' }}">
         <div class="ui-card rise h-100">

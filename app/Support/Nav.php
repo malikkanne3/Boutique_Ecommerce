@@ -22,6 +22,9 @@ class Nav
                 ['Avis', 'star', 'admin.reviews.index', 'admin.reviews.*', null],
                 ['Utilisateurs', 'people', 'admin.users.index', 'admin.users.*', User::where('status', 'pending')->count()],
                 ['Annonces', 'megaphone', 'admin.announcements.index', 'admin.announcements.*', null],
+                ['Zones de livraison', 'geo-alt', 'admin.zones.index', 'admin.zones.*', null],
+                ['Journal d\'activité', 'clock-history', 'admin.activity.index', 'admin.activity.*', null],
+                ['Sauvegardes', 'cloud-arrow-down', 'admin.backups.index', 'admin.backups.*', null],
                 ['Notifications', 'bell', 'notifications.index', 'notifications.*', $notifs],
                 ['Mon profil', 'person-gear', 'profile.edit', 'profile.*', null],
             ];
@@ -33,6 +36,8 @@ class Nav
                 ['Mes produits', 'box-seam', 'vendeur.products.index', 'vendeur.products.*', null],
                 ['Litiges', 'exclamation-octagon', 'disputes.index', 'disputes.*', \App\Models\Dispute::where('seller_id', $user->id)->whereIn('status', ['open', 'escalated'])->count()],
                 ['Commandes', 'receipt', 'vendeur.orders.index', 'vendeur.orders.*', Order::where('seller_id', $user->id)->where('status', 'pending')->count()],
+                ['Statistiques', 'bar-chart-line', 'vendeur.stats', 'vendeur.stats*', null],
+                ['QR code', 'qr-code', 'vendeur.qr', 'vendeur.qr', null],
                 ['Messages', 'chat-dots', 'messages.index', 'messages.*', $msgs],
                 ['Annonces', 'megaphone', 'announcements.index', 'announcements.*', null],
                 ['Notifications', 'bell', 'notifications.index', 'notifications.*', $notifs],

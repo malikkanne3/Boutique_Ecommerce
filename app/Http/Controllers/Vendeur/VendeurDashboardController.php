@@ -19,14 +19,13 @@ class VendeurDashboardController extends Controller
             'pending'  => Order::where('seller_id', $id)->where('status', 'pending')->count(),
             'toship'   => Order::where('seller_id', $id)->whereIn('status', ['confirmed', 'assigned', 'delivering', 'problem'])->count(),
             'products' => Product::where('seller_id', $id)->count(),
-            'low'      => Product::where('seller_id', $id)->where('stock', '<=', Product::LOW_STOCK)->count(),
+            'out'      => Product::where('seller_id', $id)->where('is_available', false)->count(),
             'incidents' => Order::where('seller_id', $id)->where('status', 'problem')->count(),
         ];
 
         $recentOrders = Order::with('user')->where('seller_id', $id)->latest()->take(6)->get();
 
-        $lowStock = Product::with('variants')->where('seller_id', $id)->where('stock', '<=', Product::LOW_STOCK)
-            ->orderBy('stock')->take(6)->get();
+        $outOfStock = Product::where('seller_id', $id)->where('is_available', false)->latest('updated_at')->take(6)->get();
 
         $chart = Stats::daily(
             Order::where('seller_id', $id)->where('status', '!=', 'cancelled')
@@ -47,6 +46,18 @@ class VendeurDashboardController extends Controller
             ->limit(5)
             ->get();
 
-        return view('vendeur.dashboard', compact('stats', 'recentOrders', 'lowStock', 'chart', 'statusCounts', 'topProducts'));
+        return view('vendeur.dashboard', compact('stats', 'recentOrders', 'outOfStock', 'chart', 'statusCounts', 'topProducts'));
+    }
+
+    /** QR code de la boutique (et de chaque produit) à imprimer ou partager. */
+    public function qr()
+    {
+        $user = auth()->user();
+
+        return view('vendeur.qr', [
+            'shopUrl'  => route('shops.show', $user),
+            'shopName' => $user->display_name,
+            'products' => Product::where('seller_id', $user->id)->active()->orderBy('name')->take(100)->get(['id', 'name', 'slug']),
+        ]);
     }
 }

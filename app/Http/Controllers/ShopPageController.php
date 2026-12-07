@@ -13,7 +13,7 @@ class ShopPageController extends Controller
     {
         abort_unless($seller->isVendeur() && $seller->account_status === 'active', 404);
 
-        $products = Product::active()->inStock()->where('seller_id', $seller->id)
+        $products = Product::active()->available()->where('seller_id', $seller->id)
             ->with(['category', 'seller', 'variants'])->latest()->paginate(12);
 
         $reviews = Review::with('user')->whereNull('product_id')->where('seller_id', $seller->id)->where('is_hidden', false)->latest()->take(5)->get();

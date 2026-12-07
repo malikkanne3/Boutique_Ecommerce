@@ -21,6 +21,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="{{ asset('css/components.css') }}?v={{ @filemtime(public_path('css/components.css')) }}" rel="stylesheet">
     <link href="{{ asset('css/dashboard.css') }}?v={{ @filemtime(public_path('css/dashboard.css')) }}" rel="stylesheet">
+    @include('partials.pwa-head', ['pwaTheme' => ['admin' => '#0d1427', 'vendeur' => '#065f46', 'livreur' => '#ea580c', 'client' => '#7c3aed'][$theme] ?? '#7c3aed'])
     @stack('styles')
 </head>
 <body class="dash theme-{{ $theme }} layout-{{ $mode }}">
@@ -29,36 +30,7 @@
 
 @if($mode === 'sidebar')
     {{-- ================= SIDEBAR : admin & vendeur ================= --}}
-    <aside class="side">
-        <a href="{{ route($authUser->dashboardRoute()) }}" class="side-brand">
-            <span class="brand-mark"><i class="bi bi-{{ $theme === 'admin' ? 'shield-lock-fill' : 'shop-window' }}"></i></span>
-            <span><b>E-Shop SN</b><small>{{ $subtitles[$theme] }}</small></span>
-        </a>
-        <nav class="side-nav">
-            <div class="side-label">Navigation</div>
-            @foreach($navItems as [$label, $icon, $route, $match, $badge])
-                <a href="{{ route($route) }}" class="{{ request()->routeIs($match) ? 'active' : '' }}">
-                    <i class="bi bi-{{ $icon }}"></i>{{ $label }}
-                    @if($badge)<span class="nav-badge">{{ $badge }}</span>@endif
-                </a>
-            @endforeach
-            <div class="side-label">Boutique</div>
-            <a href="{{ route('home') }}" target="_blank"><i class="bi bi-box-arrow-up-right"></i>Voir la boutique</a>
-            @if($theme === 'vendeur')
-                <a href="{{ route('vendeur.products.create') }}"><i class="bi bi-plus-circle"></i>Ajouter un produit</a>
-            @endif
-        </nav>
-        <div class="side-foot">
-            <div class="side-user mb-3">
-                <x-avatar :user="$authUser" />
-                <div class="text-truncate"><div class="fw-bold text-truncate">{{ $authUser->display_name }}</div><small>{{ $authUser->role_label }}</small></div>
-            </div>
-            <form action="{{ route('logout') }}" method="POST">@csrf
-                <button class="btn btn-sm w-100 text-white" style="background:rgba(255,255,255,.12)" data-no-loading><i class="bi bi-box-arrow-left me-1"></i>Déconnexion</button>
-            </form>
-        </div>
-    </aside>
-    <div class="side-backdrop"></div>
+    @include('partials.dash-sidebar')
 
     <div class="main">
         <header class="topbar">
@@ -74,6 +46,8 @@
         </header>
         <main class="page">@yield('content')</main>
     </div>
+
+    @include('partials.dash-bottom-nav')
 
 @elseif($mode === 'appnav')
     {{-- ================= APP MOBILE : livreur ================= --}}
@@ -101,9 +75,12 @@
     </nav>
 
 @else
-    {{-- ================= TOP NAV : client ================= --}}
+    {{-- ================= TOP NAV : client (ordinateur) + menu identique aux autres espaces sur mobile ================= --}}
+    @include('partials.dash-sidebar')
+
     <header class="topnav">
         <div class="topnav-in">
+            <button class="icon-btn menu-toggle" data-sidebar-toggle aria-label="Menu"><i class="bi bi-list"></i></button>
             <a href="{{ route('home') }}" class="d-flex align-items-center gap-2">
                 <img src="{{ asset('images/logo.svg') }}" alt="E-Shop SN" class="d-none d-sm-block" style="height:36px;width:auto"><img src="{{ asset('images/logo-icon.svg') }}" alt="E-Shop SN" class="d-sm-none" style="height:38px;width:auto">
             </a>
@@ -112,6 +89,11 @@
                     <a href="{{ route($route) }}" class="{{ request()->routeIs($match) ? 'active' : '' }}"><i class="bi bi-{{ $icon }}"></i>{{ $label }}@if($badge)<span class="nav-badge">{{ $badge }}</span>@endif</a>
                 @endforeach
             </nav>
+            <span class="ms-auto d-lg-none"></span>
+            <a href="{{ route('messages.index') }}" class="icon-btn d-lg-none" title="Messages"><i class="bi bi-chat-dots"></i>
+                @if($authUser->unreadMessagesCount())<span class="dot">{{ $authUser->unreadMessagesCount() }}</span>@endif</a>
+            <a href="{{ route('notifications.index') }}" class="icon-btn d-lg-none" title="Notifications"><i class="bi bi-bell"></i>
+                @if($unread)<span class="dot">{{ $unread }}</span>@endif</a>
             <a href="{{ route('cart.index') }}" class="icon-btn" title="Panier"><i class="bi bi-cart3"></i>
                 @if(\App\Support\Cart::count())<span class="dot">{{ \App\Support\Cart::count() }}</span>@endif</a>
             <div class="dropdown">
@@ -127,6 +109,8 @@
         </div>
     </header>
     <main class="page">@yield('content')</main>
+
+    @include('partials.dash-bottom-nav')
 @endif
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

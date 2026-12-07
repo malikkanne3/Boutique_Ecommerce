@@ -51,11 +51,15 @@
             <div class="ui-card-head">Articles commandés</div>
             @foreach($order->products as $p)
                 <div class="d-flex align-items-center gap-3 p-3 border-bottom">
-                    <img class="thumb" style="width:60px;height:60px" src="{{ $p->image_url }}" alt="">
+                    <img class="thumb" style="width:60px;height:60px" src="{{ $p->thumb_url }}" alt="">
                     <div class="flex-grow-1"><a class="fw-bold text-reset" href="{{ route('shop.show', $p) }}">{{ $p->name }}</a><div class="small text-muted">@if($p->pivot->size)<span class="var-chip">{{ $p->pivot->size }}</span>@endif @if($p->pivot->color)<span class="var-chip">{{ $p->pivot->color }}</span>@endif {{ $p->pivot->quantity }} × {{ number_format($p->pivot->price, 0, ',', ' ') }} FCFA</div></div>
                     <b>{{ number_format($p->pivot->price * $p->pivot->quantity, 0, ',', ' ') }} FCFA</b>
                 </div>
             @endforeach
+            @if($order->delivery_zone || $order->delivery_fee > 0)
+                <div class="d-flex justify-content-between px-3 pt-3 small text-muted"><span>Articles</span><span>{{ number_format($order->items_total, 0, ',', ' ') }} FCFA</span></div>
+                <div class="d-flex justify-content-between px-3 pt-1 small text-muted"><span>Livraison{{ $order->delivery_zone ? ' — '.$order->delivery_zone : '' }}</span><span>{{ $order->formatted_delivery_fee }}</span></div>
+            @endif
             <div class="d-flex justify-content-between p-3 fs-5"><b>Total</b><b class="text-accent">{{ $order->formatted_total }}</b></div>
         </div>
     </div>
@@ -71,7 +75,15 @@
         <div class="ui-card mb-3 rise"><div class="ui-card-body">
             <h6 class="fw-bold"><i class="bi bi-wallet2 text-accent me-1"></i>Paiement</h6>
             <p class="mb-1">{{ $order->payment_label }}</p>
-            <span class="pill {{ $order->payment_status === 'paid' ? 'pill-ok' : 'pill-warn' }}">{{ $order->payment_status === 'paid' ? 'Payé' : 'À régler à la livraison' }}</span>
+            <span class="pill {{ in_array($order->payment_status, ['paid', 'refunded']) ? 'pill-ok' : 'pill-warn' }}">{{ $order->payment_status === 'refunded' ? 'Remboursé' : ($order->payment_status === 'paid' ? 'Payé' : ($order->needs_whatsapp_payment ? 'À payer avant la livraison' : 'À régler à la livraison')) }}</span>
+            @if($order->needs_whatsapp_payment && auth()->id() === $order->user_id)
+                @if($order->whatsapp_pay_url)
+                    <a href="{{ $order->whatsapp_pay_url }}" target="_blank" rel="noopener" class="btn btn-whatsapp w-100 mt-3"><i class="bi bi-whatsapp me-2"></i>Payer via WhatsApp</a>
+                    <div class="small text-muted mt-2">Le vendeur vous envoie le lien {{ $order->payment_label }} sur WhatsApp.</div>
+                @else
+                    <div class="small text-muted mt-2">Le vendeur n'a pas renseigné de numéro WhatsApp : il vous contactera.</div>
+                @endif
+            @endif
         </div></div>
         <div class="ui-card mb-3 rise"><div class="ui-card-body">
             <h6 class="fw-bold"><i class="bi bi-shop text-accent me-1"></i>Vendeur</h6>
@@ -106,7 +118,7 @@
             @php $rv = $productReviews->get($p->id); @endphp
             <form action="{{ route('reviews.product', $p) }}" method="POST" class="row g-2 align-items-center pb-3 mb-3 border-bottom">
                 @csrf <input type="hidden" name="order_id" value="{{ $order->id }}">
-                <div class="col-md-3 d-flex align-items-center gap-2"><img class="thumb" src="{{ $p->image_url }}" alt=""><b class="small">{{ $p->name }}</b></div>
+                <div class="col-md-3 d-flex align-items-center gap-2"><img class="thumb" src="{{ $p->thumb_url }}" alt=""><b class="small">{{ $p->name }}</b></div>
                 <div class="col-md-3"><x-star-input :id="'rp'.$p->id" :current="$rv ? $rv->rating : 0" /></div>
                 <div class="col-md-4"><input type="text" name="comment" value="{{ $rv ? $rv->comment : '' }}" class="form-control form-control-sm" placeholder="Votre commentaire (facultatif)" maxlength="1000"></div>
                 <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">{{ $rv ? 'Modifier' : 'Publier' }}</button></div>

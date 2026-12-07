@@ -8,6 +8,8 @@
     </x-slot:actions>
 </x-page-head>
 
+@include('partials.push-card', ['mode' => 'full'])
+
 <div class="ui-card overflow-hidden rise">
     @forelse($notifications as $n)
         <form action="{{ route('notifications.read', $n) }}" method="POST" data-no-loading>@csrf

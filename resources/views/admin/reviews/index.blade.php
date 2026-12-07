@@ -10,7 +10,7 @@
     @foreach([1, 2, 3, 4, 5] as $n)<a href="{{ route('admin.reviews.index', ['rating' => $n]) }}" class="chip {{ (int) request('rating') === $n ? 'active' : '' }}">{{ $n }} <i class="bi bi-star-fill"></i></a>@endforeach
 </div>
 
-<div class="ui-card rise"><div class="table-responsive"><table class="table table-ui table-hover">
+<div class="ui-card rise"><div class="table-responsive"><table class="table table-ui table-hover table-stack">
     <thead><tr><th>Auteur</th><th>Concerne</th><th>Note</th><th>Commentaire</th><th>Statut</th><th class="text-end">Actions</th></tr></thead>
     <tbody>
     @forelse($reviews as $r)

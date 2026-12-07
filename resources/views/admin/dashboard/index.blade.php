@@ -41,7 +41,7 @@
 <div class="row g-4">
     <div class="col-lg-7"><div class="ui-card rise">
         <div class="ui-card-head">Dernières commandes<a href="{{ route('admin.orders.index') }}" class="small fw-bold">Tout voir</a></div>
-        <div class="table-responsive"><table class="table table-ui table-hover">
+        <div class="table-responsive"><table class="table table-ui table-hover table-stack">
             <thead><tr><th>N°</th><th>Client</th><th>Vendeur</th><th>Total</th><th>Statut</th></tr></thead>
             <tbody>
             @forelse($recentOrders as $o)

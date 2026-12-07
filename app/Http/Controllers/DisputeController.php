@@ -6,6 +6,7 @@ use App\Models\DisputeMessage;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Notifier;
+use App\Support\Activity;
 use App\Support\ChatPayload;
 
 /**
@@ -118,10 +119,12 @@ class DisputeController extends Controller
         $data = request()->validate([
             'reason'      => 'required|in:' . implode(',', array_keys(Dispute::REASONS)),
             'description' => 'required|string|min:10|max:2000',
+            'request_type' => 'nullable|in:' . implode(',', array_keys(Dispute::REQUESTS)),
             'file'        => ChatPayload::rules()['file'],
         ]);
 
         $dispute = Dispute::create([
+            'request_type' => $data['request_type'] ?? 'refund',
             'order_id'    => $order->id,
             'user_id'     => auth()->id(),
             'seller_id'   => $order->seller_id,
@@ -232,8 +235,12 @@ class DisputeController extends Controller
         ]);
 
         $dispute->update($data + ['status' => 'resolved', 'resolved_at' => now()]);
+        if ($data['resolution'] === 'refund' && ! $dispute->refund_status) {
+            $dispute->update(['refund_amount' => $dispute->order->total_amount - (int) $dispute->order->delivery_fee, 'refund_status' => 'pending']);
+        }
 
         $label = Dispute::RESOLUTIONS[$data['resolution']];
+        Activity::log('dispute.decide', "Litige {$dispute->order->order_number} tranché : {$label}", $dispute);
         $link = '/litiges/' . $dispute->id;
         Notifier::notify($dispute->user_id, '⚖️ Décision sur votre litige', $label, 'shield-check', 'success', $link, auth()->id());
         if ($dispute->seller_id) {
@@ -243,5 +250,112 @@ class DisputeController extends Controller
             '<h2>Votre litige a été examiné</h2><p>Décision : <strong>' . e($label) . '</strong></p><p>' . nl2br(e($data['admin_decision'])) . '</p>');
 
         return back()->with('success', 'Décision enregistrée et notifiée aux deux parties.');
+    }
+
+    /* =====================  RETOURS & REMBOURSEMENTS  ===================== */
+
+    /** Vendeur concerné (ou admin, y compris pour la boutique officielle). */
+    private function sellerSide(Dispute $d): string
+    {
+        $role = $this->role($d);
+        abort_unless(in_array($role, ['seller', 'admin'], true), 403);
+        return $role;
+    }
+
+    private function say(Dispute $d, string $text): void
+    {
+        DisputeMessage::create(['dispute_id' => $d->id, 'user_id' => auth()->id(), 'body' => $text, 'type' => 'text']);
+    }
+
+    /** Le vendeur (ou l'admin) demande au client de renvoyer le produit. */
+    public function requestReturn(Dispute $dispute)
+    {
+        $this->sellerSide($dispute);
+        if (! $dispute->is_open) {
+            return back()->with('error', 'Ce litige est clôturé.');
+        }
+        if ($dispute->return_status) {
+            return back()->with('error', 'Le retour a déjà été demandé.');
+        }
+        $data = request()->validate(['return_note' => 'nullable|string|max:500']);
+        $note = trim((string) ($data['return_note'] ?? ''));
+
+        $dispute->update(['return_status' => 'awaiting', 'return_note' => $note ?: null]);
+        $this->say($dispute, '📦 Retour du produit demandé.' . ($note ? "\n" . $note : ' Merci de le renvoyer au vendeur ; il confirmera sa réception.'));
+        Notifier::notify($dispute->user_id, '📦 Retour du produit demandé', 'Renvoyez le produit au vendeur (commande ' . $dispute->order->order_number . ').', 'box-arrow-in-left', 'warning', '/litiges/' . $dispute->id, auth()->id());
+
+        return back()->with('success', 'Retour demandé : le client a été prévenu.');
+    }
+
+    /** Le produit est bien revenu chez le vendeur. */
+    public function confirmReturn(Dispute $dispute)
+    {
+        $this->sellerSide($dispute);
+        if ($dispute->return_status !== 'awaiting') {
+            return back()->with('error', 'Aucun retour en attente.');
+        }
+        $dispute->update(['return_status' => 'received']);
+        $this->say($dispute, '✅ Produit reçu en retour.');
+        Notifier::notify($dispute->user_id, '✅ Produit reçu en retour', 'Le vendeur a bien reçu votre produit (' . $dispute->order->order_number . ').', 'check-circle', 'success', '/litiges/' . $dispute->id, auth()->id());
+
+        return back()->with('success', 'Retour confirmé.');
+    }
+
+    /** Le vendeur (ou l'admin) accepte de rembourser le client. */
+    public function approveRefund(Dispute $dispute)
+    {
+        $role = $this->sellerSide($dispute);
+        if (! $dispute->is_open) {
+            return back()->with('error', 'Ce litige est déjà clôturé.');
+        }
+        if ($role === 'seller' && $dispute->status === 'escalated') {
+            return back()->with('error', 'Ce litige est en arbitrage : seule l\'administration peut le trancher.');
+        }
+
+        $order = $dispute->order;
+        $max   = max(0, (float) $order->total_amount - (int) $order->delivery_fee);
+        $data  = request()->validate(['amount' => 'required|numeric|min:1|max:' . $max]);
+
+        $dispute->update([
+            'resolution'    => 'refund',
+            'status'        => 'resolved',
+            'resolved_at'   => now(),
+            'refund_amount' => $data['amount'],
+            'refund_status' => 'pending',
+        ]);
+        $amount = number_format((float) $data['amount'], 0, ',', ' ') . ' FCFA';
+        $this->say($dispute, "💸 Remboursement accepté : {$amount}. Il vous sera envoyé par Wave / Orange Money ; vous serez prévenu(e) dès qu'il sera effectué.");
+        Notifier::notify($dispute->user_id, '💸 Remboursement accepté', "{$amount} vous seront remboursés (commande {$order->order_number}).", 'cash-coin', 'success', '/litiges/' . $dispute->id, auth()->id());
+        Notifier::mail($dispute->client->email, $dispute->client->name, 'Remboursement accepté — ' . $order->order_number,
+            '<h2>Votre remboursement est accepté</h2><p>Montant : <strong>' . e($amount) . '</strong> (commande ' . e($order->order_number) . ').</p><p>Il vous sera envoyé par Wave ou Orange Money. Vous recevrez une confirmation dès que ce sera fait.</p>');
+
+        return back()->with('success', 'Remboursement accepté. Marquez-le « effectué » une fois l\'argent renvoyé au client.');
+    }
+
+    /** Le remboursement a été envoyé au client (Wave / Orange Money / espèces). */
+    public function markRefunded(Dispute $dispute)
+    {
+        $role = $this->sellerSide($dispute);
+        if ($dispute->refund_status !== 'pending') {
+            return back()->with('error', 'Aucun remboursement en attente.');
+        }
+        if ($dispute->return_status === 'awaiting') {
+            return back()->with('error', 'Attendez la réception du produit retourné avant de rembourser.');
+        }
+        $data = request()->validate(['refund_note' => 'nullable|string|max:255']);
+
+        $dispute->update(['refund_status' => 'done', 'refunded_at' => now(), 'refund_note' => $data['refund_note'] ?? null]);
+        $dispute->order->update(['payment_status' => 'refunded']);
+
+        $amount = $dispute->formatted_refund;
+        $this->say($dispute, "✅ Remboursement de {$amount} effectué." . (! empty($data['refund_note']) ? "\nRéférence : " . $data['refund_note'] : ''));
+        Notifier::notify($dispute->user_id, '✅ Remboursement effectué', "{$amount} vous ont été renvoyés (commande {$dispute->order->order_number}).", 'cash-coin', 'success', '/litiges/' . $dispute->id, auth()->id());
+        Notifier::mail($dispute->client->email, $dispute->client->name, 'Remboursement effectué — ' . $dispute->order->order_number,
+            '<h2>Vous avez été remboursé(e)</h2><p>Montant : <strong>' . e($amount) . '</strong> (commande ' . e($dispute->order->order_number) . ').</p>' . (! empty($data['refund_note']) ? '<p>Référence : ' . e($data['refund_note']) . '</p>' : ''));
+        if ($role === 'admin') {
+            Activity::log('dispute.refund', "Remboursement de {$amount} marqué effectué (commande {$dispute->order->order_number})", $dispute);
+        }
+
+        return back()->with('success', 'Remboursement marqué comme effectué. Le client a été prévenu.');
     }
 }

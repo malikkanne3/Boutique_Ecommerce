@@ -3,6 +3,11 @@
 @section('crumb', auth()->user()->display_name)
 
 @section('content')
+@if(! auth()->user()->whatsapp_number)
+    <div class="alert alert-warning d-flex gap-3 align-items-center rise"><i class="bi bi-whatsapp fs-4" style="color:#25d366"></i>
+        <div class="flex-grow-1"><b>Ajoutez votre numéro WhatsApp</b><div class="small">Sans lui, vos clients ne peuvent pas vous écrire pour payer par Wave ou Orange Money.</div></div>
+        <a href="{{ route('profile.edit') }}" class="btn btn-primary btn-sm text-nowrap">Ajouter</a></div>
+@endif
 <x-page-head :title="'Bonjour '.\Illuminate\Support\Str::before(auth()->user()->name, ' ').' 👋'" subtitle="Voici l'activité de votre boutique.">
     <x-slot:actions>
         <a href="{{ route('vendeur.products.create') }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Nouveau produit</a>
@@ -30,7 +35,7 @@
     <x-stat-card icon="cash-stack" label="Chiffre d'affaires" :value="\App\Support\Stats::money($stats['revenue'])" hint="hors commandes annulées" />
     <x-stat-card icon="receipt" tone="info" label="Commandes" :value="$stats['orders']" :hint="$stats['toship'].' en cours de livraison'" />
     <x-stat-card icon="box-seam" tone="ok" label="Produits" :value="$stats['products']" hint="dans votre catalogue" />
-    <x-stat-card icon="exclamation-triangle" :tone="$stats['low'] ? 'warn' : 'ok'" label="Stock faible" :value="$stats['low']" hint="5 unités ou moins" />
+    <x-stat-card icon="exclamation-triangle" :tone="$stats['out'] ? 'warn' : 'ok'" label="En rupture" :value="$stats['out']" hint="produits indisponibles" />
 </div>
 
 <div class="row g-4 mb-4">
@@ -50,7 +55,7 @@
 <div class="row g-4">
     <div class="col-lg-7"><div class="ui-card rise">
         <div class="ui-card-head">Dernières commandes<a href="{{ route('vendeur.orders.index') }}" class="small fw-bold">Tout voir</a></div>
-        <div class="table-responsive"><table class="table table-ui">
+        <div class="table-responsive"><table class="table table-ui table-stack">
             <thead><tr><th>N°</th><th>Client</th><th>Total</th><th>Statut</th><th></th></tr></thead>
             <tbody>
             @forelse($recentOrders as $o)
@@ -81,20 +86,15 @@
         </div>
 
         <div class="ui-card rise">
-            <div class="ui-card-head">Réapprovisionner<small>stock ≤ 5</small></div>
-            @forelse($lowStock as $p)
-                <form action="{{ route('vendeur.products.stock', $p) }}" method="POST" class="d-flex align-items-center gap-2 px-3 py-2 border-bottom" data-no-loading>
+            <div class="ui-card-head">Produits en rupture<small>à remettre en vente</small></div>
+            @forelse($outOfStock as $p)
+                <form action="{{ route('vendeur.products.availability', $p) }}" method="POST" class="d-flex align-items-center gap-2 px-3 py-2 border-bottom" data-no-loading>
                     @csrf @method('PATCH')
-                    <img class="thumb" src="{{ $p->image_url }}" alt="" style="width:38px;height:38px">
+                    <img class="thumb" src="{{ $p->thumb_url }}" alt="" style="width:38px;height:38px">
                     <div class="flex-grow-1 text-truncate small fw-bold">{{ $p->name }}</div>
-                    @if($p->variants->isEmpty())
-                        <input type="number" name="stock" min="0" value="{{ $p->stock }}" class="form-control form-control-sm" style="width:76px">
-                        <button class="btn btn-sm btn-primary"><i class="bi bi-check-lg"></i></button>
-                    @else
-                        <a href="{{ route('vendeur.products.edit', $p) }}" class="btn btn-sm btn-soft">Variantes</a>
-                    @endif
+                    <button class="btn btn-sm btn-primary" title="Marquer comme disponible"><i class="bi bi-check-lg me-1"></i>Disponible</button>
                 </form>
-            @empty<x-empty-state icon="check2-circle" title="Stocks en bonne santé" />@endforelse
+            @empty<x-empty-state icon="check2-circle" title="Tous vos produits sont disponibles" />@endforelse
         </div>
     </div>
 </div>

@@ -26,7 +26,7 @@ class ClientDashboardController extends Controller
             ->whereIn('status', Order::ACTIVE)
             ->latest()->first();
 
-        $suggestions = Product::active()->inStock()->with(['category', 'seller', 'variants'])->inRandomOrder()->take(4)->get();
+        $suggestions = Product::active()->available()->with(['category', 'seller', 'variants'])->inRandomOrder()->take(4)->get();
 
         $recentlyViewed = RecentlyViewed::products(null, 4);
         $stats['favorites'] = \App\Models\Favorite::where('user_id', $user->id)->count();

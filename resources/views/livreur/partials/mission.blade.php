@@ -9,7 +9,14 @@
         <div class="mission-line"><i class="bi bi-geo-alt"></i><div><small>Adresse de livraison</small><b>{{ $order->shipping_address }}</b>@if($order->has_exact_location)<div><span class="pill pill-ok"><i class="bi bi-crosshair2"></i> Position GPS exacte</span></div>@endif @if($order->delivery_note)<div class="small text-muted mt-1"><i class="bi bi-sticky me-1"></i>{{ $order->delivery_note }}</div>@endif</div></div>
         <div class="mission-line"><i class="bi bi-box-seam"></i><div><small>Colis ({{ $order->products->sum('pivot.quantity') }} article(s))</small>
             <span class="small">@foreach($order->products as $p){{ $p->pivot->quantity }}× {{ $p->name }}@if($p->pivot->size || $p->pivot->color) ({{ trim($p->pivot->size.' '.$p->pivot->color) }})@endif @if(! $loop->last), @endif @endforeach</span></div></div>
-        <div class="mission-line"><i class="bi bi-cash-coin"></i><div><small>À encaisser — {{ $order->payment_label }}</small><b class="text-accent">{{ $order->formatted_total }}</b></div></div>
+        <div class="mission-line"><i class="bi bi-coin text-success"></i><div><small>Votre gain pour cette course</small><b class="text-success">{{ number_format($order->courier_earning, 0, ',', ' ') }} FCFA</b>@if($order->delivery_zone)<small class="d-block text-muted">Livraison {{ $order->delivery_zone }} : {{ $order->formatted_delivery_fee }} payés par le client</small>@endif</div></div>
+        @if($order->payment_status === 'paid')
+            <div class="mission-line"><i class="bi bi-check-circle-fill text-success"></i><div><small>Paiement — {{ $order->payment_label }}</small><b class="text-success">Déjà payé : rien à encaisser</b></div></div>
+        @elseif($order->payment_method === 'cash')
+            <div class="mission-line"><i class="bi bi-cash-coin"></i><div><small>À encaisser — {{ $order->payment_label }}</small><b class="text-accent">{{ $order->formatted_total }}</b></div></div>
+        @else
+            <div class="mission-line"><i class="bi bi-hourglass-split text-warning"></i><div><small>Paiement {{ $order->payment_label }}</small><b>Non confirmé : contactez le vendeur avant de livrer</b></div></div>
+        @endif
 
         @if($mode !== 'done')
             <div class="row g-2 mb-3">

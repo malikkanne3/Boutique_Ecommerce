@@ -29,9 +29,23 @@ class Dispute extends Model
         'agreement' => 'Accord trouvé entre les parties',
     ];
 
-    protected $fillable = ['order_id', 'user_id', 'seller_id', 'reason', 'description', 'status', 'resolution', 'admin_decision', 'resolved_at'];
+    /** Ce que le client demande à l'ouverture du litige. */
+    public const REQUESTS = [
+        'refund'        => 'Être remboursé',
+        'return_refund' => 'Renvoyer le produit et être remboursé',
+        'exchange'      => 'Échanger le produit',
+    ];
 
-    protected $casts = ['resolved_at' => 'datetime'];
+    public const RETURN_STATUSES = ['awaiting' => 'Retour du produit attendu', 'received' => 'Produit reçu par le vendeur'];
+    public const REFUND_STATUSES = ['pending' => 'Remboursement à effectuer', 'done' => 'Remboursé'];
+
+    protected $fillable = ['order_id', 'user_id', 'seller_id', 'reason', 'description', 'status', 'resolution', 'admin_decision', 'resolved_at',
+        'request_type', 'return_status', 'return_note', 'refund_amount', 'refund_status', 'refund_note', 'refunded_at'];
+
+    protected $casts = ['resolved_at' => 'datetime', 'refunded_at' => 'datetime', 'refund_amount' => 'decimal:2'];
+
+    public function getRequestLabelAttribute(): ?string { return $this->request_type ? (self::REQUESTS[$this->request_type] ?? null) : null; }
+    public function getFormattedRefundAttribute(): ?string { return $this->refund_amount !== null ? number_format((float) $this->refund_amount, 0, ',', ' ') . ' FCFA' : null; }
 
     public function order()    { return $this->belongsTo(Order::class); }
     public function client()   { return $this->belongsTo(User::class, 'user_id'); }

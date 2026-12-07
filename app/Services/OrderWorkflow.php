@@ -19,7 +19,9 @@ class OrderWorkflow
 
         Notifier::notify($order->user_id, '✅ Commande confirmée', "Votre commande {$order->order_number} a été confirmée par {$order->seller_name}.", 'check-circle', 'success', '/my-orders/' . $order->id, $order->seller_id);
         Notifier::mail($order->customer_email, $order->customer_name, '✅ Commande confirmée - ' . $order->order_number,
-            '<h2>Votre commande est confirmée !</h2><p>Commande <strong>' . e($order->order_number) . '</strong> — total <strong>' . $order->formatted_total . '</strong>.</p><p>Adresse : ' . e($order->shipping_address) . '</p>');
+            '<h2>Votre commande est confirmée ✅</h2><p>Bonne nouvelle : <strong>' . e($order->seller_name) . '</strong> a confirmé votre commande et la prépare pour l\'expédition.</p>'
+            . \App\Support\MailTemplate::orderSummary($order)
+            . \App\Support\MailTemplate::button(url('/my-orders/' . $order->id), 'Suivre ma commande'));
         return true;
     }
 
@@ -37,7 +39,10 @@ class OrderWorkflow
 
         Notifier::notify($livreur->id, '🚀 Nouvelle livraison', "La commande {$order->order_number} vous a été assignée.", 'truck', 'warning', Portal::path('livreur', 'dashboard'), auth()->id());
         Notifier::mail($livreur->email, $livreur->name, '🚀 Nouvelle livraison - ' . $order->order_number,
-            '<h2>Nouvelle livraison assignée</h2><p>Commande <strong>' . e($order->order_number) . '</strong></p><p>Client : ' . e($order->customer_name) . '<br>Adresse : ' . e($order->shipping_address) . '<br>Téléphone : ' . e((string) $order->customer_phone) . '</p>');
+            '<h2>Nouvelle livraison assignée 🚀</h2><p>La commande <strong>' . e($order->order_number) . '</strong> vous a été confiée.</p>'
+            . \App\Support\MailTemplate::note('<b>Client :</b> ' . e($order->customer_name) . '<br><b>Téléphone :</b> ' . e((string) $order->customer_phone) . '<br><b>Adresse :</b> ' . e($order->shipping_address)
+                . ($order->payment_status === 'paid' ? '<br><b>Paiement :</b> déjà payé, rien à encaisser.' : ''), 'info')
+            . \App\Support\MailTemplate::button(Portal::url('livreur', 'dashboard'), 'Ouvrir mes livraisons', '#ea580c'));
         return true;
     }
 
@@ -49,14 +54,6 @@ class OrderWorkflow
         }
 
         $livreurId = $order->livreur_id;
-        $order->loadMissing('products');
-        foreach ($order->products as $product) {
-            $qty = (int) $product->pivot->quantity;
-            Product::withTrashed()->where('id', $product->id)->increment('stock', $qty);
-            if ($product->pivot->variant_id) {
-                ProductVariant::where('id', $product->pivot->variant_id)->increment('stock', $qty);
-            }
-        }
         $order->update(['status' => 'cancelled', 'livreur_id' => null, 'delivery_code' => null]);
 
         if ($by === 'client') {
@@ -79,7 +76,9 @@ class OrderWorkflow
 
         Notifier::notify($order->user_id, '🚚 Votre commande est en route', "Commande {$order->order_number} en livraison. Votre code de livraison : {$code} — donnez-le au livreur à la réception.", 'truck', 'info', '/my-orders/' . $order->id, $order->livreur_id);
         Notifier::mail($order->customer_email, $order->customer_name, '🚚 Votre commande est en route - ' . $order->order_number,
-            '<h2>Votre commande arrive !</h2><p>Votre code de livraison : <strong style="font-size:24px;letter-spacing:4px">' . $code . '</strong></p><p>Donnez ce code au livreur à la réception de votre colis. Vous pouvez aussi suivre sa position sur la carte depuis votre espace.</p>');
+            '<h2>Votre commande est en route 🚚</h2><p>Le livreur est en chemin. À la réception, donnez-lui ce code pour confirmer la livraison :</p>'
+            . \App\Support\MailTemplate::code($code, 'Code de livraison — ne le donnez qu\'à la réception de votre colis')
+            . \App\Support\MailTemplate::button(url('/my-orders/' . $order->id), 'Suivre le livreur sur la carte'));
         Notifier::toSellerSide($order, '🚚 Livraison acceptée', "{$order->livreur?->name} a pris en charge {$order->order_number}.", 'truck', 'info', 'order', $order->livreur_id);
         return true;
     }
@@ -104,7 +103,7 @@ class OrderWorkflow
         }
         $data = [
             'status' => 'delivered', 'delivered_at' => now(),
-            'courier_fee' => (int) config('shop.courier_fee', 1000),
+            'courier_fee' => $order->courier_earning, // part des frais de livraison de la zone (ou montant fixe)
             'courier_lat' => null, 'courier_lng' => null, 'courier_updated_at' => null,
         ];
         if ($proofPath) {
@@ -115,7 +114,10 @@ class OrderWorkflow
         Notifier::notify($order->user_id, '🎉 Commande livrée', "Votre commande {$order->order_number} a été livrée. Merci ! Pensez à noter votre achat.", 'bag-check', 'success', '/my-orders/' . $order->id, $order->livreur_id);
         Notifier::toSellerSide($order, '📦 Commande livrée', "La commande {$order->order_number} a été livrée.", 'check2-all', 'success', 'order', $order->livreur_id);
         Notifier::mail($order->customer_email, $order->customer_name, '🎉 Commande livrée - ' . $order->order_number,
-            '<h2>Commande livrée !</h2><p>Bonjour <strong>' . e($order->customer_name) . '</strong>, votre commande <strong>' . e($order->order_number) . '</strong> a bien été livrée. Merci pour votre confiance !</p>');
+            '<h2>Commande livrée 🎉</h2><p>Bonjour <strong>' . e($order->customer_name) . '</strong>, votre commande <strong>' . e($order->order_number) . '</strong> a bien été livrée. Merci pour votre confiance !</p>'
+            . \App\Support\MailTemplate::orderSummary($order)
+            . '<p>Un avis nous aide beaucoup : donnez votre opinion sur vos produits.</p>'
+            . \App\Support\MailTemplate::button(url('/my-orders/' . $order->id), 'Noter mon achat'));
         return true;
     }
 

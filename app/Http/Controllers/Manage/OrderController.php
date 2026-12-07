@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Manage;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\Notifier;
+use App\Support\Activity;
 use App\Services\OrderWorkflow;
 
 /** Gestion des commandes : le vendeur gère les siennes, l'admin supervise tout. */
@@ -101,9 +103,29 @@ class OrderController extends Controller
             }
             $ok  = OrderWorkflow::assign($order, $livreur);
             $msg = "Commande assignée à {$livreur->name}.";
+        } elseif ($action === 'mark_paid' || $action === 'mark_unpaid') {
+            if ($order->status === 'cancelled') {
+                return back()->with('error', 'Cette commande est annulée.');
+            }
+            if ($order->payment_status === 'refunded') {
+                return back()->with('error', 'Cette commande a été remboursée au client.');
+            }
+            $paid = $action === 'mark_paid';
+            if (($order->payment_status === 'paid') === $paid) {
+                return back()->with('error', $paid ? 'Cette commande est déjà marquée payée.' : 'Cette commande n\'est pas marquée payée.');
+            }
+            $order->update(['payment_status' => $paid ? 'paid' : 'pending']);
+            if ($paid) {
+                Notifier::notify($order->user_id, '✅ Paiement reçu', "Le paiement de votre commande {$order->order_number} ({$order->formatted_total}) a bien été reçu. Merci !", 'check-circle', 'success', '/my-orders/' . $order->id, $order->seller_id);
+            }
+            $ok  = true;
+            $msg = $paid ? 'Commande marquée payée, le client a été prévenu.' : 'Paiement remis « à encaisser ».';
         } elseif ($action === 'cancel') {
             $ok  = OrderWorkflow::cancel($order, 'seller');
-            $msg = 'Commande annulée, le stock a été remis.';
+            if ($ok && auth()->user()->isAdmin()) {
+                Activity::log('order.cancel', "Commande annulée par l'administration : {$order->order_number}", $order);
+            }
+            $msg = 'Commande annulée.';
         } else {
             abort(422);
         }

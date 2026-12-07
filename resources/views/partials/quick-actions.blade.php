@@ -9,6 +9,8 @@
             ['receipt', 'Commandes', route('admin.orders.index'), null],
             ['box-seam', 'Catalogue', route('admin.products.index'), null],
             ['megaphone', 'Envoyer une annonce', route('admin.announcements.index'), null],
+            ['geo-alt', 'Zones de livraison', route('admin.zones.index'), null],
+            ['cloud-arrow-down', 'Sauvegardes', route('admin.backups.index'), null],
         ];
     } elseif ($qaUser->isVendeur()) {
         $qa = [
@@ -16,6 +18,8 @@
             ['receipt', 'Commandes', route('vendeur.orders.index', ['status' => 'pending']), \App\Models\Order::where('seller_id', $qaUser->id)->where('status', 'pending')->count()],
             ['box-seam', 'Mes produits', route('vendeur.products.index'), null],
             ['chat-dots', 'Messages', route('messages.index'), $qaUser->unreadMessagesCount()],
+            ['bar-chart-line', 'Statistiques', route('vendeur.stats'), null],
+            ['qr-code', 'QR code', route('vendeur.qr'), null],
             ['shop', 'Ma boutique', route('profile.edit'), null],
         ];
     } elseif ($qaUser->isLivreur()) {

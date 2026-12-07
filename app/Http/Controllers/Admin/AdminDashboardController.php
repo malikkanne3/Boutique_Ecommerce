@@ -12,6 +12,7 @@ class AdminDashboardController extends Controller
 {
     public function index()
     {
+        \App\Support\Backup::runIfDue(24); // sauvegarde quotidienne automatique
         $stats = [
             'revenue'  => Order::where('status', '!=', 'cancelled')->sum('total_amount'),
             'orders'   => Order::count(),

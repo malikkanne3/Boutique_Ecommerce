@@ -14,7 +14,7 @@ class Order extends Model
         'shipping_address', 'livreur_id', 'delivered_at',
         'payment_method', 'payment_status', 'delivery_lat', 'delivery_lng', 'delivery_note',
         'courier_lat', 'courier_lng', 'courier_updated_at', 'delivery_code', 'proof_path',
-        'incident_type', 'incident_note', 'incident_at', 'courier_fee', 'seller_note', 'checkout_ref',
+        'incident_type', 'incident_note', 'incident_at', 'courier_fee', 'seller_note', 'checkout_ref', 'delivery_zone', 'delivery_fee',
     ];
 
     protected $casts = [
@@ -95,6 +95,28 @@ class Order extends Model
         return number_format($this->total_amount, 0, ',', ' ') . ' FCFA';
     }
 
+    /** Gain du livreur pour cette course : part des frais de livraison (zone) ou, à défaut, le montant fixe. */
+    public function getCourierEarningAttribute(): int
+    {
+        if ((int) $this->delivery_fee > 0) {
+            $share = max(0, min(100, (int) config('shop.courier_share_percent', 100)));
+            return (int) round((int) $this->delivery_fee * $share / 100);
+        }
+
+        return (int) config('shop.courier_fee', 1000);
+    }
+
+    /** Montant des articles seuls (le total payé inclut les frais de livraison). */
+    public function getItemsTotalAttribute(): float
+    {
+        return max(0, (float) $this->total_amount - (int) $this->delivery_fee);
+    }
+
+    public function getFormattedDeliveryFeeAttribute(): string
+    {
+        return $this->delivery_fee > 0 ? number_format($this->delivery_fee, 0, ',', ' ') . ' FCFA' : 'Gratuite';
+    }
+
     public function getIncidentLabelAttribute(): ?string
     {
         return $this->incident_type ? (self::INCIDENTS[$this->incident_type] ?? $this->incident_type) : null;
@@ -103,6 +125,41 @@ class Order extends Model
     public function getPaymentLabelAttribute(): string
     {
         return config('shop.payment_methods.' . ($this->payment_method ?: 'cash') . '.label', 'Espèces à la livraison');
+    }
+
+    /** Paiement mobile (Wave / Orange Money) à régler via WhatsApp : pas encore payé et commande non annulée. */
+    public function getNeedsWhatsappPaymentAttribute(): bool
+    {
+        return in_array($this->payment_method, ['wave', 'orange_money'], true)
+            && ! in_array($this->payment_status, ['paid', 'refunded'], true)
+            && $this->status !== 'cancelled';
+    }
+
+    /** Numéro WhatsApp qui encaisse : celui du vendeur, sinon celui de la plateforme. */
+    public function getWhatsappPayNumberAttribute(): ?string
+    {
+        $own = $this->seller ? \App\Support\Whatsapp::normalize($this->seller->whatsapp_number) : null;
+
+        return $own ?: \App\Support\Whatsapp::platformNumber();
+    }
+
+    /** Lien « Payer via WhatsApp » pour le CLIENT (message déjà rédigé). */
+    public function getWhatsappPayUrlAttribute(): ?string
+    {
+        $text = "Bonjour {$this->seller_name}, je suis {$this->customer_name}.\n"
+            . "Je souhaite payer ma commande {$this->order_number} d'un montant de {$this->formatted_total} par {$this->payment_label}.\n"
+            . "Pouvez-vous m'envoyer le lien de paiement ? Merci !";
+
+        return \App\Support\Whatsapp::link($this->whatsapp_pay_number, $text);
+    }
+
+    /** Lien WhatsApp pour le VENDEUR : écrire au client avec les instructions de paiement. */
+    public function getWhatsappCustomerUrlAttribute(): ?string
+    {
+        $text = "Bonjour {$this->customer_name}, c'est {$this->seller_name}.\n"
+            . "Voici le lien pour payer votre commande {$this->order_number} ({$this->formatted_total}) par {$this->payment_label} :\n";
+
+        return \App\Support\Whatsapp::link($this->customer_phone, $text);
     }
 
     public function getHasExactLocationAttribute(): bool

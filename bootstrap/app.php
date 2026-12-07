@@ -28,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', [
             \App\Http\Middleware\EnsureAccountActive::class,
             \App\Http\Middleware\ForcePasswordChange::class,
+            \App\Http\Middleware\TouchLastActive::class,
         ]);
 
         $middleware->alias([

@@ -2,7 +2,7 @@
 @section('title', 'Mon panier')
 
 @section('content')
-<div class="container" style="max-width:1140px">
+<div class="container cart-page" style="max-width:1140px">
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <h1 class="fw-bold mb-0" style="letter-spacing:-.03em"><i class="bi bi-cart3 text-accent me-2"></i>Mon panier</h1>
         <div class="step-dots"><span class="on"><span class="n">1</span> Panier</span><i class="bi bi-chevron-right"></i><span><span class="n">2</span> Livraison &amp; paiement</span><i class="bi bi-chevron-right"></i><span><span class="n">3</span> Confirmation</span></div>
@@ -27,14 +27,13 @@
                     @foreach($lines as $line)
                         @php $p = $line->product; $v = $line->variant; @endphp
                         <div class="cart-line">
-                            <a href="{{ route('shop.show', $p) }}"><img src="{{ $p->image_url }}" alt="{{ $p->name }}"></a>
+                            <a href="{{ route('shop.show', $p) }}"><img src="{{ $p->thumb_url }}" alt="{{ $p->name }}"></a>
                             <div class="flex-grow-1">
                                 <a href="{{ route('shop.show', $p) }}" class="fw-bold text-dark">{{ $p->name }}</a>
                                 @if($v)<div class="mt-1">@if($v->size)<span class="var-chip"><i class="bi bi-rulers"></i> {{ $v->size }}</span>@endif @if($v->color)<span class="var-chip"><i class="bi bi-palette"></i> {{ $v->color }}</span>@endif</div>@endif
                                 <div class="text-muted small mt-1">
                                     {{ number_format($line->unit_price, 0, ',', ' ') }} FCFA l'unité
                                     @if($line->unit_price < (float) $p->price)<span class="price-old">{{ $p->formatted_original_price }}</span>@endif
-                                    @if($line->stock <= \App\Models\Product::LOW_STOCK)· <span class="stock-low">{{ $line->stock }} restant(s)</span>@endif
                                 </div>
                                 @if($p->bulk_min_qty && $p->bulk_percent && $line->quantity < $p->bulk_min_qty)
                                     <div class="small mt-1" style="color:var(--accent)"><i class="bi bi-stack"></i> Ajoutez {{ $p->bulk_min_qty - $line->quantity }} unité(s) de plus pour -{{ $p->bulk_percent }}%</div>
@@ -43,12 +42,12 @@
                                     @csrf <input type="hidden" name="variant" value="{{ $v ? $v->id : 0 }}">
                                     <div class="qty" data-qty data-qty-submit>
                                         <button type="button" data-qty-minus>−</button>
-                                        <input type="number" name="quantity" value="{{ $line->quantity }}" min="1" max="{{ $line->stock }}" onchange="this.form.submit()">
+                                        <input type="number" name="quantity" value="{{ $line->quantity }}" min="1" max="{{ \App\Support\Cart::MAX_QTY }}" onchange="this.form.submit()">
                                         <button type="button" data-qty-plus>+</button>
                                     </div>
                                 </form>
                             </div>
-                            <div class="text-end">
+                            <div class="text-end cart-line-side">
                                 <div class="fw-bold">{{ number_format($line->subtotal, 0, ',', ' ') }} FCFA</div>
                                 <form action="{{ route('cart.remove', $p) }}" method="POST" class="mt-2" data-no-loading>@csrf <input type="hidden" name="variant" value="{{ $v ? $v->id : 0 }}">
                                     <button class="btn btn-sm text-danger p-0" title="Retirer"><i class="bi bi-trash3"></i> Retirer</button></form>
@@ -67,19 +66,23 @@
                 <div class="d-flex justify-content-between mb-2"><span class="text-muted">Articles</span><b>{{ $items->sum('quantity') }}</b></div>
                 <div class="d-flex justify-content-between mb-2"><span class="text-muted">Vendeurs</span><b>{{ $groups->count() }}</b></div>
                 @if($savings > 0)<div class="d-flex justify-content-between mb-2"><span class="text-muted">Vous économisez</span><b class="text-success">- {{ number_format($savings, 0, ',', ' ') }} FCFA</b></div>@endif
-                <div class="d-flex justify-content-between mb-2"><span class="text-muted">Livraison</span><b>À convenir</b></div>
+                <div class="d-flex justify-content-between mb-2"><span class="text-muted">Livraison</span><b>{{ \App\Models\DeliveryZone::active()->exists() ? 'Selon votre zone (étape suivante)' : 'À convenir' }}</b></div>
                 @if($groups->count() > 1)<div class="alert alert-info small py-2 mt-3"><i class="bi bi-info-circle me-1"></i>Vos articles viennent de {{ $groups->count() }} vendeurs : {{ $groups->count() }} commandes seront créées.</div>@endif
                 <hr>
                 <div class="d-flex justify-content-between align-items-center mb-3"><span class="fw-bold">Total</span><span class="fs-4 fw-bold text-accent">{{ number_format($total, 0, ',', ' ') }} FCFA</span></div>
                 <a href="{{ route('checkout.index') }}" class="btn btn-primary btn-lg w-100">Commander <i class="bi bi-arrow-right ms-1"></i></a>
                 <a href="{{ route('shop.index') }}" class="btn btn-soft w-100 mt-2">Continuer mes achats</a>
                 <ul class="list-unstyled small text-muted mt-3 mb-0">
-                    <li class="mb-1"><i class="bi bi-shield-check text-accent me-1"></i>Paiement : espèces, Wave ou Orange Money</li>
+                    <li class="mb-1"><i class="bi bi-shield-check text-accent me-1"></i>Paiement par Wave ou Orange Money</li>
                     <li class="mb-1"><i class="bi bi-geo-alt text-accent me-1"></i>Livraison à votre adresse ou position exacte</li>
                     <li><i class="bi bi-arrow-repeat text-accent me-1"></i>Annulation tant que non confirmée</li>
                 </ul>
             </div>
         </div>
+    </div>
+    <div class="cart-sticky-bar" role="region" aria-label="Total du panier">
+        <div><small>Total</small><b>{{ number_format($total, 0, ',', ' ') }} FCFA</b></div>
+        <a href="{{ route('checkout.index') }}" class="btn btn-primary">Commander <i class="bi bi-arrow-right ms-1"></i></a>
     </div>
     @endif
 </div>

@@ -22,12 +22,17 @@ class ProfileController extends Controller
         $data = $request->validated();
         unset($data['avatar'], $data['shop_logo'], $data['shop_banner'], $data['hours'], $data['use_hours'], $data['vacation_mode'], $data['vacation_until'], $data['vacation_message']);
 
+        // Numéro WhatsApp : enregistré en chiffres, format international (réservé vendeurs et admins)
+        $data['whatsapp_number'] = ($user->isVendeur() || $user->isAdmin())
+            ? \App\Support\Whatsapp::normalize($data['whatsapp_number'] ?? null)
+            : $user->whatsapp_number;
+
         $user->fill($data);
 
         // Photo de profil
         if ($request->hasFile('avatar')) {
             $this->deletePhoto($user->avatar);
-            $user->avatar = $request->file('avatar')->store('avatars', 'public');
+            $user->avatar = \App\Support\ImageOptimizer::store($request->file('avatar'), 'avatars', 'avatar');
         } elseif ($request->boolean('remove_avatar')) {
             $this->deletePhoto($user->avatar);
             $user->avatar = null;
@@ -37,7 +42,7 @@ class ProfileController extends Controller
         if ($user->isVendeur()) {
             if ($request->hasFile('shop_logo')) {
                 $this->deletePhoto($user->shop_logo);
-                $user->shop_logo = $request->file('shop_logo')->store('shops', 'public');
+                $user->shop_logo = \App\Support\ImageOptimizer::store($request->file('shop_logo'), 'shops', 'avatar');
             } elseif ($request->boolean('remove_shop_logo')) {
                 $this->deletePhoto($user->shop_logo);
                 $user->shop_logo = null;
@@ -48,7 +53,7 @@ class ProfileController extends Controller
         if ($user->isVendeur()) {
             if ($request->hasFile('shop_banner')) {
                 $this->deletePhoto($user->shop_banner);
-                $user->shop_banner = $request->file('shop_banner')->store('shops', 'public');
+                $user->shop_banner = \App\Support\ImageOptimizer::store($request->file('shop_banner'), 'shops', 'banner');
             } elseif ($request->boolean('remove_shop_banner')) {
                 $this->deletePhoto($user->shop_banner);
                 $user->shop_banner = null;
@@ -86,7 +91,7 @@ class ProfileController extends Controller
     private function deletePhoto(?string $path): void
     {
         if ($path) {
-            Storage::disk('public')->delete($path);
+            \App\Support\ImageOptimizer::delete($path);
         }
     }
 }

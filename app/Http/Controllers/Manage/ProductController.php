@@ -4,16 +4,20 @@ namespace App\Http\Controllers\Manage;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Product;
-use App\Models\User;
+use App\Services\Notifier;
+use App\Support\Activity;
+use App\Support\ImageOptimizer;
+use App\Support\ProductAlerts;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
  * Gestion des produits.
- * - Le vendeur gère SES produits : infos, photos, variantes, STOCK, disponibilité, réductions.
- * - L'admin supervise : il peut modifier les informations, masquer/afficher, réaffecter ou supprimer,
- *   mais n'a AUCUN accès au stock ni à la disponibilité.
+ * - Le vendeur gère SES produits : infos, photos, variantes, disponibilité (disponible / en rupture), réductions.
+ *   Il n'y a AUCUN stock chiffré : un produit est simplement disponible ou en rupture.
+ * - L'admin modère : il peut uniquement BLOQUER (et débloquer) ou SUPPRIMER un produit.
+ *   Il ne peut jamais le modifier, ni en créer.
  */
 class ProductController extends Controller
 {
@@ -48,13 +52,11 @@ class ProductController extends Controller
             'category_id'        => 'required|exists:categories,id',
             'description'        => 'nullable|string|max:5000',
             'price'              => 'required|numeric|min:0',
-            'stock'              => 'nullable|integer|min:0|max:100000',
             'images'             => 'nullable|array|max:6',
-            'images.*'           => 'image|max:3072',
+            'images.*'           => 'image|max:12288', // 12 Mo : la photo est réduite automatiquement
             'remove_images'      => 'nullable|array',
             'remove_images.*'    => 'integer',
             'image_url'          => 'nullable|url|max:500',
-            'seller_id'          => 'nullable|exists:users,id',
             'is_active'          => 'nullable',
             'is_available'       => 'nullable',
             'discount_percent'   => 'nullable|integer|min:1|max:90',
@@ -65,7 +67,7 @@ class ProductController extends Controller
             'variants'           => 'nullable|array|max:60',
             'variants.*.size'    => 'nullable|string|max:40',
             'variants.*.color'   => 'nullable|string|max:40',
-            'variants.*.stock'   => 'nullable|integer|min:0|max:100000',
+            'variants.*.is_available' => 'nullable|in:0,1',
         ];
     }
 
@@ -76,9 +78,7 @@ class ProductController extends Controller
         foreach ($data['remove_images'] ?? [] as $id) {
             $img = $product->images()->find($id);
             if ($img) {
-                if (! filter_var($img->path, FILTER_VALIDATE_URL)) {
-                    Storage::disk('public')->delete($img->path);
-                }
+                ImageOptimizer::delete($img->path); // photo + miniature
                 $img->delete();
                 $removed = true;
             }
@@ -86,7 +86,7 @@ class ProductController extends Controller
 
         $pos = (int) $product->images()->max('position');
         foreach (request()->file('images', []) ?? [] as $file) {
-            $path = $file->store('products', 'public');
+            $path = ImageOptimizer::store($file, 'products', 'product'); // réduite, compressée, avec miniature
             $product->images()->create(['path' => $path, 'position' => ++$pos]);
         }
 
@@ -100,13 +100,17 @@ class ProductController extends Controller
         }
     }
 
-    /** Variantes (taille/couleur) : mise à jour par combinaison, le stock produit = somme des variantes. */
+    /** Variantes (taille/couleur) : mise à jour par combinaison (disponible ou en rupture). */
     private function saveVariants(Product $product, array $rows): void
     {
         $clean = collect($rows)->map(function ($r) {
             $size  = trim((string) ($r['size'] ?? ''));
             $color = trim((string) ($r['color'] ?? ''));
-            return ['size' => $size !== '' ? $size : null, 'color' => $color !== '' ? $color : null, 'stock' => (int) ($r['stock'] ?? 0)];
+            return [
+                'size'         => $size !== '' ? $size : null,
+                'color'        => $color !== '' ? $color : null,
+                'is_available' => (string) ($r['is_available'] ?? '1') !== '0',
+            ];
         })->filter(fn ($r) => $r['size'] || $r['color']);
 
         $keyOf = fn ($size, $color) => mb_strtolower(($size ?? '') . '|' . ($color ?? ''));
@@ -120,7 +124,7 @@ class ProductController extends Controller
                 continue; // doublon
             }
             if ($existing->has($k)) {
-                $existing[$k]->update(['stock' => $r['stock']]);
+                $existing[$k]->update(['is_available' => $r['is_available']]);
             } else {
                 $product->variants()->create($r);
             }
@@ -133,40 +137,36 @@ class ProductController extends Controller
         }
 
         $product->unsetRelation('variants');
-        $product->syncStockFromVariants();
     }
 
     public function index()
     {
         $query = $this->scoped()->with(['category', 'seller', 'variants'])->latest();
 
-        if ($s = request('search')) {
-            $query->where('name', 'like', '%' . $s . '%');
+        if ($q = request('search')) {
+            $query->where('name', 'like', '%' . $q . '%');
         }
         if ($c = request('category')) {
             $query->where('category_id', $c);
         }
-        if (request('stock') === 'low') {
-            $query->where('stock', '>', 0)->where('stock', '<=', Product::LOW_STOCK);
-        } elseif (request('stock') === 'out') {
-            $query->where(function ($q) {
-                $q->where('stock', '<=', 0)->orWhere('is_available', false);
-            });
+        if (request('dispo') === 'out') {
+            $query->where('is_available', false);
         }
         if (request('state') === 'inactive') {
             $query->where('is_active', false);
+        } elseif (request('state') === 'blocked') {
+            $query->where('is_blocked', true);
         }
 
         $products   = $query->paginate(12)->withQueryString();
         $categories = Category::orderBy('name')->get();
 
         $summary = [
-            'total'  => $this->scoped()->count(),
-            'active' => $this->scoped()->where('is_active', true)->count(),
-            'low'    => $this->scoped()->where('stock', '>', 0)->where('stock', '<=', Product::LOW_STOCK)->count(),
-            'out'    => $this->scoped()->where(function ($q) {
-                $q->where('stock', '<=', 0)->orWhere('is_available', false);
-            })->count(),
+            'total'    => $this->scoped()->count(),
+            'active'   => $this->scoped()->where('is_active', true)->where('is_blocked', false)->count(),
+            'out'      => $this->scoped()->where('is_available', false)->count(),
+            'inactive' => $this->scoped()->where('is_active', false)->count(),
+            'blocked'  => $this->scoped()->where('is_blocked', true)->count(),
         ];
 
         return view('manage.products.index', ['prefix' => $this->prefix()] + compact('products', 'categories', 'summary'));
@@ -178,9 +178,8 @@ class ProductController extends Controller
 
         return view('manage.products.form', [
             'prefix'     => $this->prefix(),
-            'product'    => new Product(['is_active' => true, 'is_available' => true, 'stock' => 1]),
+            'product'    => new Product(['is_active' => true, 'is_available' => true]),
             'categories' => Category::orderBy('name')->get(),
-            'sellers'    => collect(),
         ]);
     }
 
@@ -192,7 +191,6 @@ class ProductController extends Controller
         $payload = Arr::only($data, ['name', 'category_id', 'description', 'price', 'bulk_min_qty', 'bulk_percent']);
         $payload['is_active']    = request()->boolean('is_active');
         $payload['is_available'] = request()->boolean('is_available');
-        $payload['stock']        = (int) ($data['stock'] ?? 0);
         $payload['slug']         = Str::slug($data['name']) . '-' . uniqid();
         $payload['seller_id']    = auth()->id();
         $payload += $this->discountFields($data);
@@ -206,6 +204,7 @@ class ProductController extends Controller
 
     public function edit(Product $product)
     {
+        abort_if($this->isAdmin(), 403, 'Un administrateur ne peut pas modifier un produit.');
         $this->authorizeProduct($product);
         $product->load(['variants', 'images']);
 
@@ -213,34 +212,31 @@ class ProductController extends Controller
             'prefix'     => $this->prefix(),
             'product'    => $product,
             'categories' => Category::orderBy('name')->get(),
-            'sellers'    => $this->isAdmin() ? User::where('role', 'vendeur')->orderBy('name')->get() : collect(),
         ]);
     }
 
     public function update(Product $product)
     {
+        abort_if($this->isAdmin(), 403, 'Un administrateur ne peut pas modifier un produit.');
         $this->authorizeProduct($product);
         $data = request()->validate($this->rules());
 
         $payload = Arr::only($data, ['name', 'category_id', 'description', 'price', 'bulk_min_qty', 'bulk_percent']);
-        $payload['is_active'] = request()->boolean('is_active');
+        $payload['is_available'] = request()->boolean('is_available');
         $payload += $this->discountFields($data);
 
-        if ($this->isAdmin()) {
-            // Pas d'accès au stock, à la disponibilité ni aux variantes pour l'admin
-            $payload['seller_id'] = request('seller_id') ?: null;
-        } else {
-            $payload['is_available'] = request()->boolean('is_available');
-            $payload['stock']        = (int) ($data['stock'] ?? $product->stock);
-        }
+        // Un produit bloqué par l'administration ne peut pas être republié par son vendeur
+        $payload['is_active'] = $product->is_blocked ? $product->is_active : request()->boolean('is_active');
 
+        $was = $product->is_purchasable;
         $product->update($payload);
         $this->saveImages($product, $data);
-        if (! $this->isAdmin()) {
-            $this->saveVariants($product, $data['variants'] ?? []);
+        $this->saveVariants($product, $data['variants'] ?? []);
+        if (! $was) {
+            ProductAlerts::dispatch($product);
         }
 
-        return redirect()->route($this->prefix() . '.products.index')->with('success', 'Produit mis à jour !');
+        return redirect()->route('vendeur.products.index')->with('success', 'Produit mis à jour !');
     }
 
     private function discountFields(array $data): array
@@ -258,38 +254,87 @@ class ProductController extends Controller
     public function destroy(Product $product)
     {
         $this->authorizeProduct($product);
+        $product->loadMissing('seller');
+        $name = $product->name;
         $product->delete();
+
+        if ($this->isAdmin()) {
+            Activity::log('product.delete', "Produit supprimé : « {$name} » (vendeur : {$product->seller_name})", $product);
+        }
+        if ($this->isAdmin() && $product->seller) {
+            Notifier::notify($product->seller_id, '🗑️ Produit supprimé', "L'administration a supprimé votre produit « {$name} ».", 'trash', 'danger', null, auth()->id());
+            Notifier::mail($product->seller->email, $product->seller->display_name, 'Votre produit a été supprimé',
+                '<h2>Produit supprimé</h2><p>L\'administration d\'E-Shop SN a supprimé votre produit <strong>' . e($name) . '</strong> de la plateforme.</p><p>Pour toute question, vous pouvez contacter l\'administration depuis votre espace vendeur.</p>');
+        }
+
         return redirect()->route($this->prefix() . '.products.index')->with('success', 'Produit supprimé.');
     }
 
-    /** Visible / masqué dans la boutique (modération possible par l'admin). */
+    /** Visible / masqué dans la boutique : action du VENDEUR uniquement. */
     public function toggle(Product $product)
     {
+        abort_if($this->isAdmin(), 403, 'Seul le vendeur masque ou affiche son produit. Vous pouvez le bloquer.');
         $this->authorizeProduct($product);
+
+        if ($product->is_blocked) {
+            return back()->with('error', 'Ce produit est bloqué par l\'administration : vous ne pouvez pas le republier.');
+        }
+        $was = $product->is_purchasable;
         $product->update(['is_active' => ! $product->is_active]);
+        if (! $was) {
+            ProductAlerts::dispatch($product);
+        }
         return back()->with('success', $product->is_active ? 'Produit visible dans la boutique.' : 'Produit masqué de la boutique.');
     }
 
-    /** Stock d'un produit simple : réservé au vendeur. */
-    public function stock(Product $product)
-    {
-        abort_if($this->isAdmin(), 403, 'Seul le vendeur gère le stock.');
-        $this->authorizeProduct($product);
-
-        if ($product->variants()->exists()) {
-            return back()->with('error', 'Ce produit a des tailles/couleurs : modifiez le stock de chaque variante dans la fiche produit.');
-        }
-        $data = request()->validate(['stock' => 'required|integer|min:0|max:100000']);
-        $product->update($data);
-        return back()->with('success', 'Stock mis à jour.');
-    }
-
-    /** Disponible / en rupture (manuel) : réservé au vendeur. */
+    /** Disponible / en rupture : action du VENDEUR uniquement. */
     public function availability(Product $product)
     {
         abort_if($this->isAdmin(), 403, 'Seul le vendeur gère la disponibilité.');
         $this->authorizeProduct($product);
+        $was = $product->is_purchasable;
         $product->update(['is_available' => ! $product->is_available]);
+        if (! $was) {
+            ProductAlerts::dispatch($product);
+        }
         return back()->with('success', $product->is_available ? 'Produit marqué « disponible ».' : 'Produit marqué « en rupture ».');
+    }
+
+    /** Bloquer / débloquer un produit : action de l'ADMIN uniquement (modération). */
+    public function block(Product $product)
+    {
+        abort_unless($this->isAdmin(), 403);
+        $product->loadMissing('seller');
+
+        if ($product->is_blocked) {
+            $product->update(['is_blocked' => false, 'blocked_reason' => null, 'blocked_at' => null]);
+            Activity::log('product.unblock', "Produit débloqué : « {$product->name} » (vendeur : {$product->seller_name})", $product);
+            Notifier::notify($product->seller_id, '✅ Produit débloqué', "Votre produit « {$product->name} » a été débloqué par l'administration.", 'check-circle', 'success', null, auth()->id());
+            if ($product->seller) {
+                Notifier::mail($product->seller->email, $product->seller->display_name, 'Votre produit a été débloqué',
+                    '<h2>Produit débloqué</h2><p>Votre produit <strong>' . e($product->name) . '</strong> a été débloqué par l\'administration.</p>'
+                    . '<p>' . ($product->is_active ? 'Il est de nouveau visible dans la boutique.' : 'Il reste masqué tant que vous ne l\'avez pas republié.') . '</p>');
+            }
+            ProductAlerts::dispatch($product);
+            return back()->with('success', 'Produit débloqué.');
+        }
+
+        $reason = trim((string) request('reason'));
+        $product->update([
+            'is_blocked'     => true,
+            'blocked_reason' => $reason !== '' ? mb_substr($reason, 0, 255) : null,
+            'blocked_at'     => now(),
+        ]);
+
+        Activity::log('product.block', "Produit bloqué : « {$product->name} » (vendeur : {$product->seller_name})" . ($reason !== '' ? " — motif : {$reason}" : ''), $product);
+        Notifier::notify($product->seller_id, '⛔ Produit bloqué', "Votre produit « {$product->name} » a été bloqué par l'administration." . ($reason !== '' ? " Motif : {$reason}" : ''), 'slash-circle', 'danger', null, auth()->id());
+        if ($product->seller) {
+            Notifier::mail($product->seller->email, $product->seller->display_name, 'Votre produit a été bloqué',
+                '<h2>Produit bloqué</h2><p>L\'administration d\'E-Shop SN a bloqué votre produit <strong>' . e($product->name) . '</strong>. Il n\'est plus visible dans la boutique.</p>'
+                . ($reason !== '' ? '<p><strong>Motif :</strong> ' . e($reason) . '</p>' : '')
+                . '<p>Contactez l\'administration pour en savoir plus.</p>');
+        }
+
+        return back()->with('success', 'Produit bloqué : il n\'est plus visible dans la boutique et son vendeur a été prévenu.');
     }
 }

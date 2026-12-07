@@ -13,6 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="{{ asset('css/storefront.css') }}?v={{ @filemtime(public_path('css/storefront.css')) }}" rel="stylesheet">
     <link href="{{ asset('css/auth.css') }}?v={{ @filemtime(public_path('css/auth.css')) }}" rel="stylesheet">
+    @include('partials.pwa-head', ['pwaTheme' => '#7c3aed'])
 </head>
 <body class="store">
 @include('partials.flash')
@@ -22,7 +23,7 @@
         <div class="position-relative" style="z-index:1">
             <h2 class="mb-4">Une plateforme,<br>quatre espaces.</h2>
             <div class="role-pill"><i class="bi bi-bag-heart"></i> Client — achetez et suivez vos commandes</div>
-            <div class="role-pill"><i class="bi bi-shop"></i> Vendeur — gérez votre boutique et vos stocks</div>
+            <div class="role-pill"><i class="bi bi-shop"></i> Vendeur — gérez votre boutique et vos produits</div>
             <div class="role-pill"><i class="bi bi-truck"></i> Livreur — recevez et livrez vos missions</div>
             <div class="role-pill"><i class="bi bi-shield-lock"></i> Admin — supervisez toute la plateforme</div>
         </div>

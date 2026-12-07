@@ -12,7 +12,7 @@
     @endforeach
 </div>
 
-<div class="ui-card rise"><div class="table-responsive"><table class="table table-ui table-hover">
+<div class="ui-card rise"><div class="table-responsive"><table class="table table-ui table-hover table-stack">
     <thead><tr><th>Commande</th><th>Problème</th>@unless($me->isClient())<th>Client</th>@endunless @unless($me->isVendeur())<th>Vendeur</th>@endunless<th>Statut</th><th>Ouvert le</th><th></th></tr></thead>
     <tbody>
     @forelse($disputes as $d)

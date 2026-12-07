@@ -5,7 +5,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class ProductVariant extends Model
 {
-    protected $fillable = ['product_id', 'size', 'color', 'stock'];
+    protected $fillable = ['product_id', 'size', 'color', 'is_available'];
+
+    protected $casts = ['is_available' => 'boolean'];
 
     public function product() { return $this->belongsTo(Product::class); }
 

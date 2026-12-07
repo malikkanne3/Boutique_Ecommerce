@@ -45,6 +45,8 @@
             <div class="small"><span class="text-muted">Ouvert le</span><br>{{ $dispute->created_at->format('d/m/Y à H:i') }}</div>
         </div></div>
 
+        @include('disputes._refund')
+
         @if($dispute->status === 'resolved')
             <div class="ui-card rise" style="border-color:#10b981"><div class="ui-card-body">
                 <h6 class="fw-bold text-success"><i class="bi bi-check-circle-fill me-1"></i>Litige résolu</h6>

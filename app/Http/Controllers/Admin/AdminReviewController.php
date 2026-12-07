@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Controllers\Admin;
 
+use App\Support\Activity;
 use App\Http\Controllers\Controller;
 use App\Models\Review;
 
@@ -26,11 +27,13 @@ class AdminReviewController extends Controller
     public function toggle(Review $review)
     {
         $review->update(['is_hidden' => ! $review->is_hidden]);
+        Activity::log('review.toggle', ($review->is_hidden ? 'Avis masqué' : 'Avis rétabli') . " (#{$review->id})", $review);
         return back()->with('success', $review->is_hidden ? 'Avis masqué.' : 'Avis de nouveau visible.');
     }
 
     public function destroy(Review $review)
     {
+        Activity::log('review.delete', "Avis supprimé (#{$review->id})", $review);
         $review->delete();
         return back()->with('success', 'Avis supprimé.');
     }

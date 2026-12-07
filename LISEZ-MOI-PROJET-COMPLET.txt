@@ -1,0 +1,69 @@
+E-SHOP SN - PROJET COMPLET (toutes les modifications)
+=====================================================
+
+IMPORTANT : cette archive ne contient AUCUNE donnee :
+  - pas de base de donnees (database\database.sqlite)
+  - pas de fichier .env (vos reglages, mots de passe, cles)
+  - pas de photos envoyees ni de sauvegardes (dossier storage vide)
+Elle ne peut donc PAS ecraser vos commandes, comptes et produits.
+
+--------------------------------------------------------------
+CAS 1 : VOUS AVEZ DEJA UN SITE QUI FONCTIONNE (le plus courant)
+--------------------------------------------------------------
+  1. Copiez database\database.sqlite ailleurs (Bureau) par securite.
+  2. Decompressez, puis copiez le CONTENU du dossier "ecommerce" dans
+     C:\laragon\www\ecommerce  ("Remplacer les fichiers dans la destination").
+  3. Dans un terminal ouvert dans C:\laragon\www\ecommerce :
+        php artisan migrate
+        php artisan optimize:clear
+  4. Supprimez a la main les fichiers obsoletes (s'ils existent encore) :
+        app\Http\Controllers\Admin\AdminProductController.php
+        app\Exceptions\InsufficientStockException.php
+        resources\views\admin\products\   (dossier entier)
+
+--------------------------------------------------------------
+CAS 2 : NOUVELLE INSTALLATION (autre ordinateur ou hebergeur)
+--------------------------------------------------------------
+  1. Decompressez le dossier "ecommerce".
+  2. composer install --no-dev --optimize-autoloader
+  3. Copiez .env.example en .env, puis : php artisan key:generate
+     Renseignez dans .env : APP_URL, DB_CONNECTION=sqlite, MAIL_* (Brevo), ADMIN_EMAIL, WHATSAPP_NUMBER
+  4. Creez le fichier database\database.sqlite (vide), puis :
+        php artisan migrate --seed
+        php artisan storage:link
+  5. Hebergement : choisissez un stockage PERMANENT (sinon base et photos sont effacees).
+
+--------------------------------------------------------------
+COMMANDES UTILES
+--------------------------------------------------------------
+  php artisan backup:run [--full]        sauvegarde (base / base + photos)
+  php artisan backup:restore FICHIER     restauration
+  php artisan images:compress [--dry-run]  alleger les photos deja en ligne
+  php artisan mail:preview | mail:test email   apercu / test des e-mails
+  php artisan push:check                 diagnostic des notifications
+  php artisan orders:recalc-courier-fees [--apply]   corriger les gains livreur
+
+--------------------------------------------------------------
+REGLAGES .env OPTIONNELS
+--------------------------------------------------------------
+  ADMIN_EMAIL=            e-mail qui recoit les commandes de la boutique officielle
+  WHATSAPP_NUMBER=        numero WhatsApp de secours (format 221771234567)
+  COURIER_FEE=1000        gain fixe du livreur (commande sans zone de livraison)
+  COURIER_SHARE_PERCENT=100   part des frais de zone reversee au livreur
+
+--------------------------------------------------------------
+CE QUI A ETE AJOUTE / CHANGE
+--------------------------------------------------------------
+  Correctifs   : colonne checkout_ref, erreurs SQL masquees au client, mails fonctionnels (SMTP Brevo)
+  Catalogue    : plus de stock chiffre (disponible / en rupture), admin = bloquer ou supprimer un produit (pas modifier)
+  Utilisateurs : admin ne cree plus de client ; changement de role (livreurs, vendeurs, admins crees par lui)
+  Paiement     : Wave / Orange Money uniquement, via lien WhatsApp (numero par vendeur), "marquer comme payee"
+  PWA          : application installable, mode hors ligne, notifications push (sans service payant)
+  Messages     : notification hors application (limitee : 1/45 s par conversation, pas si actif)
+  Mobile       : tableaux en cartes, barre de navigation en bas (admin, vendeur, client), menu client identique
+  Admin        : sauvegardes, journal d'activite, zones de livraison, badge vendeur verifie
+  Vendeur      : QR code boutique/produit, statistiques (vues, conversion, export CSV / PDF)
+  Client       : alerte "de nouveau disponible", partage WhatsApp, litiges avec retours et remboursements
+  E-mails      : nouveau gabarit avec logo, recapitulatif de commande, boutons, version texte
+  Photos       : allegees automatiquement (WebP, miniatures, GPS supprime)
+  Livreur      : gain = part des frais de la zone de livraison

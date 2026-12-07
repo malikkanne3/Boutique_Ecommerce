@@ -15,7 +15,7 @@
 
 <div class="ui-card mb-4 rise">
     <div class="ui-card-head"><span><i class="bi bi-bar-chart-line text-accent me-2"></i>Récapitulatif hebdomadaire</span><small>{{ $earn['count'] }} livraison(s) au total · {{ number_format((int) config('shop.courier_fee', 1000), 0, ',', ' ') }} FCFA par course</small></div>
-    <div class="table-responsive"><table class="table table-ui">
+    <div class="table-responsive"><table class="table table-ui table-stack">
         <thead><tr><th>Semaine</th><th class="text-end">Courses</th><th class="text-end">Gains</th></tr></thead>
         <tbody>
         @php $max = max(1, collect($weeks)->max('sum')); @endphp

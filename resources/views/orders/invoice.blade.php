@@ -16,10 +16,24 @@
         .cols { display: flex; gap: 30px; margin: 26px 0; } .cols > div { flex: 1; } .cols h4 { margin: 0 0 6px; font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: #7c3aed; }
         table { width: 100%; border-collapse: collapse; font-size: .9rem; } th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: #6c6590; padding: 10px 8px; border-bottom: 2px solid #e6ddfb; }
         td { padding: 12px 8px; border-bottom: 1px solid #f0ebfa; vertical-align: top; } .r { text-align: right; white-space: nowrap; } .chip { display: inline-block; background: #ede9fe; color: #6d28d9; border-radius: 99px; padding: 1px 8px; font-size: .72rem; font-weight: 700; margin-right: 3px; }
-        .total { margin-left: auto; width: 300px; margin-top: 16px; } .total div { display: flex; justify-content: space-between; padding: 6px 0; font-size: .92rem; }
+        .total { margin-left: auto; width: 100%; max-width: 300px; margin-top: 16px; } .total div { display: flex; justify-content: space-between; padding: 6px 0; font-size: .92rem; }
         .total .grand { border-top: 2px solid #1d1437; margin-top: 6px; padding-top: 10px; font-size: 1.15rem; font-weight: 800; color: #7c3aed; }
         .foot { margin-top: 34px; padding-top: 16px; border-top: 1px solid #e6ddfb; font-size: .78rem; color: #6c6590; text-align: center; }
         .badge { display: inline-block; padding: 3px 12px; border-radius: 99px; font-weight: 700; font-size: .75rem; background: #fef3c7; color: #b45309; } .badge.paid { background: #d1fae5; color: #047857; }
+        .tbl-wrap { overflow-x: auto; }
+        .sheet, .cols > div, td, .muted { overflow-wrap: anywhere; }
+        @media (max-width: 640px) {
+            .toolbar { flex-wrap: wrap; justify-content: stretch; } .toolbar button, .toolbar a { flex: 1 1 auto; text-align: center; }
+            .sheet { margin: 10px 10px 30px; padding: 20px 16px; border-radius: 14px; }
+            .head { flex-direction: column; align-items: flex-start; } .head img { height: 38px; }
+            h1 { text-align: left; font-size: 1.3rem; } .head .muted { text-align: left !important; }
+            .cols { flex-direction: column; gap: 16px; margin: 20px 0; }
+            table, thead, tbody, tr, td { display: block; width: 100%; } thead { display: none; }
+            tr { padding: 12px 0; border-bottom: 1px solid #f0ebfa; } td { border: 0; padding: 3px 0; }
+            td.r { display: flex; justify-content: space-between; gap: 12px; text-align: right; white-space: normal; }
+            td.r::before { content: attr(data-label); color: #6c6590; font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; text-align: left; }
+            .total { width: 100%; }
+        }
         @media print { body { background: #fff; } .toolbar { display: none; } .sheet { box-shadow: none; margin: 0; padding: 0; max-width: none; border-radius: 0; } @page { size: A4; margin: 16mm; } }
     </style>
 </head>
@@ -37,18 +51,19 @@
         <div><h4>Commande</h4><b>{{ $order->order_number }}</b><div class="muted">{{ $order->status_label }}<br>Paiement : {{ $order->payment_label }}<br><span class="badge {{ $order->payment_status === 'paid' ? 'paid' : '' }}">{{ $order->payment_status === 'paid' ? 'Payée' : 'À régler à la livraison' }}</span></div></div>
     </div>
 
-    <table>
+    <div class="tbl-wrap"><table>
         <thead><tr><th>Désignation</th><th class="r">Qté</th><th class="r">Prix unitaire</th><th class="r">Total</th></tr></thead>
         <tbody>
         @foreach($order->products as $p)
             <tr><td><b>{{ $p->name }}</b>@if($p->pivot->size || $p->pivot->color)<br>@if($p->pivot->size)<span class="chip">Taille {{ $p->pivot->size }}</span>@endif @if($p->pivot->color)<span class="chip">{{ $p->pivot->color }}</span>@endif @endif</td>
-                <td class="r">{{ $p->pivot->quantity }}</td><td class="r">{{ number_format($p->pivot->price, 0, ',', ' ') }} FCFA</td><td class="r">{{ number_format($p->pivot->price * $p->pivot->quantity, 0, ',', ' ') }} FCFA</td></tr>
+                <td class="r" data-label="Qté">{{ $p->pivot->quantity }}</td><td class="r" data-label="Prix unitaire">{{ number_format($p->pivot->price, 0, ',', ' ') }} FCFA</td><td class="r" data-label="Total">{{ number_format($p->pivot->price * $p->pivot->quantity, 0, ',', ' ') }} FCFA</td></tr>
         @endforeach
         </tbody>
-    </table>
+    </table></div>
     <div class="total">
-        <div><span>Sous-total</span><span>{{ $order->formatted_total }}</span></div>
-        <div><span>Livraison</span><span>Selon accord</span></div>
+        <div><span>Sous-total articles</span><span>{{ number_format($order->items_total, 0, ',', ' ') }} FCFA</span></div>
+        @if($order->delivery_zone || $order->delivery_fee > 0)<div><span>Livraison{{ $order->delivery_zone ? ' ('.$order->delivery_zone.')' : '' }}</span><span>{{ $order->formatted_delivery_fee }}</span></div>@endif
+        @unless($order->delivery_zone || $order->delivery_fee > 0)<div><span>Livraison</span><span>Selon accord</span></div>@endunless
         <div class="grand"><span>Total TTC</span><span>{{ $order->formatted_total }}</span></div>
     </div>
 

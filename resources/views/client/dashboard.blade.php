@@ -41,7 +41,7 @@
             <div class="ui-card-head"><span>Mes dernières commandes</span><a href="{{ route('orders.index') }}" class="small fw-bold">Tout voir</a></div>
             @forelse($recent as $order)
                 <a href="{{ route('orders.show', $order) }}" class="d-flex align-items-center gap-3 p-3 border-bottom text-reset">
-                    <div class="d-flex">@foreach($order->products->take(2) as $p)<img class="thumb" style="margin-left:-8px;border:2px solid var(--surface)" src="{{ $p->image_url }}" alt="">@endforeach</div>
+                    <div class="d-flex">@foreach($order->products->take(2) as $p)<img class="thumb" style="margin-left:-8px;border:2px solid var(--surface)" src="{{ $p->thumb_url }}" alt="">@endforeach</div>
                     <div class="flex-grow-1"><div class="mono small">{{ $order->order_number }}</div><small class="text-muted">{{ $order->created_at->format('d/m/Y') }} · {{ $order->seller_name }}</small></div>
                     <div class="text-end"><x-status-badge :status="$order->status" /><div class="fw-bold small mt-1">{{ $order->formatted_total }}</div></div>
                 </a>

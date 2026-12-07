@@ -9,7 +9,7 @@
     <div class="shop-head rise">
         <x-avatar :user="$seller" size="xl" />
         <div class="flex-grow-1 pb-1" style="min-width:220px">
-            <h1 class="fw-bold mb-1" style="letter-spacing:-.03em">{{ $seller->display_name }}</h1>
+            <h1 class="fw-bold mb-1" style="letter-spacing:-.03em">{{ $seller->display_name }} <x-verified-badge :user="$seller" label /></h1>
             <div class="d-flex flex-wrap align-items-center gap-2 small">
                 @if($seller->seller_rating_count > 0)<x-stars :value="$seller->seller_rating_avg" :count="$seller->seller_rating_count" />@else<span class="text-muted">Pas encore d'avis</span>@endif
                 <span class="text-muted">· {{ $stats['products'] }} produit(s) · {{ $stats['delivered'] }} commande(s) livrée(s)</span>

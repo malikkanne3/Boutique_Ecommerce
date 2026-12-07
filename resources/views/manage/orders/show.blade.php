@@ -38,7 +38,7 @@
             <div class="ui-card-head">Articles ({{ $order->products->count() }})</div>
             @foreach($order->products as $p)
                 <div class="d-flex align-items-center gap-3 p-3 border-bottom">
-                    <img class="thumb" style="width:56px;height:56px" src="{{ $p->image_url }}" alt="">
+                    <img class="thumb" style="width:56px;height:56px" src="{{ $p->thumb_url }}" alt="">
                     <div class="flex-grow-1"><b>{{ $p->name }}</b><div class="small text-muted">@if($p->pivot->size)<span class="var-chip">{{ $p->pivot->size }}</span>@endif @if($p->pivot->color)<span class="var-chip">{{ $p->pivot->color }}</span>@endif {{ $p->category?->name }} · {{ $p->pivot->quantity }} × {{ number_format($p->pivot->price, 0, ',', ' ') }} FCFA</div></div>
                     <b>{{ number_format($p->pivot->price * $p->pivot->quantity, 0, ',', ' ') }} FCFA</b>
                 </div>
@@ -53,7 +53,9 @@
                 <div class="col-12"><small class="text-muted d-block">Adresse de livraison</small><b>{{ $order->shipping_address }}</b>
                     <a href="{{ $order->map_url }}" target="_blank" class="small ms-2"><i class="bi bi-map"></i> {{ $order->has_exact_location ? 'Position exacte (GPS)' : 'Voir sur la carte' }}</a>
                     @if($order->delivery_note)<div class="small text-muted mt-1"><i class="bi bi-sticky me-1"></i>{{ $order->delivery_note }}</div>@endif</div>
-                <div class="col-md-6"><small class="text-muted d-block">Paiement</small><b>{{ $order->payment_label }}</b> <span class="pill {{ $order->payment_status === 'paid' ? 'pill-ok' : 'pill-warn' }}">{{ $order->payment_status === 'paid' ? 'Payé' : 'À encaisser' }}</span></div>
+                @if($order->delivery_zone)<div class="col-md-6"><small class="text-muted d-block">Zone de livraison</small><b>{{ $order->delivery_zone }}</b> <span class="text-muted small">· {{ $order->formatted_delivery_fee }}</span></div>@endif
+                <div class="col-md-6"><small class="text-muted d-block">Paiement</small><b>{{ $order->payment_label }}</b> <span class="pill {{ in_array($order->payment_status, ['paid', 'refunded']) ? 'pill-ok' : 'pill-warn' }}">{{ $order->payment_status === 'refunded' ? 'Remboursé' : ($order->payment_status === 'paid' ? 'Payé' : 'À encaisser') }}</span>
+                    @if($order->needs_whatsapp_payment)<div class="small text-muted mt-1"><i class="bi bi-whatsapp me-1" style="color:#25d366"></i>Le client paie via WhatsApp : envoyez-lui le lien {{ $order->payment_label }}, puis vérifiez la réception dans votre application avant de cliquer sur « Marquer comme payée ».</div>@endif</div>
                 @if($order->has_exact_location)<div class="col-12"><iframe class="map-frame" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox={{ (float) $order->delivery_lng - 0.004 }},{{ (float) $order->delivery_lat - 0.0025 }},{{ (float) $order->delivery_lng + 0.004 }},{{ (float) $order->delivery_lat + 0.0025 }}&layer=mapnik&marker={{ $order->delivery_lat }},{{ $order->delivery_lng }}"></iframe></div>@endif
                 @if($order->user)<div class="col-12"><a href="{{ route('messages.conversation', $order->user) }}" class="btn btn-soft btn-sm"><i class="bi bi-chat-dots me-1"></i>Écrire au client</a></div>@endif
             </div>
@@ -69,8 +71,21 @@
                         <button class="btn btn-primary btn-lg w-100"><i class="bi bi-check2-circle me-1"></i>Confirmer la commande</button></form>
                 @endif
 
+                @if($order->status !== 'cancelled')
+                    @if($order->needs_whatsapp_payment && $order->whatsapp_customer_url)
+                        <a href="{{ $order->whatsapp_customer_url }}" target="_blank" rel="noopener" class="btn btn-whatsapp w-100"><i class="bi bi-whatsapp me-2"></i>Envoyer le lien de paiement (WhatsApp)</a>
+                    @endif
+                    @if($order->payment_status === 'paid')
+                        <form action="{{ route($prefix.'.orders.update', $order) }}" method="POST" data-confirm="Remettre cette commande « à encaisser » ?">@csrf @method('PUT')<input type="hidden" name="action" value="mark_unpaid">
+                            <button class="btn btn-ghost w-100"><i class="bi bi-arrow-counterclockwise me-1"></i>Annuler « payée »</button></form>
+                    @elseif($order->payment_status !== 'refunded')
+                        <form action="{{ route($prefix.'.orders.update', $order) }}" method="POST" data-confirm="Confirmer que vous avez bien reçu {{ $order->formatted_total }} ?">@csrf @method('PUT')<input type="hidden" name="action" value="mark_paid">
+                            <button class="btn btn-soft w-100"><i class="bi bi-cash-coin me-1"></i>Marquer comme payée</button></form>
+                    @endif
+                @endif
+
                 @if(in_array($order->status, ['confirmed', 'assigned', 'problem']))
-                    <form action="{{ route($prefix.'.orders.update', $order) }}" method="POST">@csrf @method('PUT')<input type="hidden" name="action" value="assign">
+                    <form action="{{ route($prefix.'.orders.update', $order) }}" method="POST" @if($order->payment_status !== 'paid' && $order->payment_method !== 'cash') data-confirm="Le paiement {{ $order->payment_label }} n'est pas encore confirmé. Assigner quand même un livreur ?" @endif>@csrf @method('PUT')<input type="hidden" name="action" value="assign">
                         <label class="form-label">{{ $order->status === 'assigned' ? 'Changer de livreur' : 'Assigner un livreur' }}</label>
                         <select name="livreur_id" class="form-select mb-2" required>
                             <option value="">Choisir un livreur…</option>
@@ -87,7 +102,7 @@
                 @endif
 
                 @if(in_array($order->status, ['pending', 'confirmed', 'assigned', 'problem']))
-                    <form action="{{ route($prefix.'.orders.update', $order) }}" method="POST" data-confirm="Annuler cette commande ? Le stock sera remis.">@csrf @method('PUT')<input type="hidden" name="action" value="cancel">
+                    <form action="{{ route($prefix.'.orders.update', $order) }}" method="POST" data-confirm="Annuler cette commande ?">@csrf @method('PUT')<input type="hidden" name="action" value="cancel">
                         <button class="btn btn-outline-danger w-100"><i class="bi bi-x-circle me-1"></i>Annuler la commande</button></form>
                 @endif
 
@@ -102,7 +117,7 @@
                         <div class="d-flex align-items-center gap-2 mb-2"><x-avatar :user="$sib->seller" size="sm" /><b class="small flex-grow-1">{{ $sib->seller->display_name }}</b>
                             @if(auth()->user()->canMessage($sib->seller))<a href="{{ route('messages.conversation', $sib->seller) }}" class="btn btn-soft btn-sm"><i class="bi bi-chat-dots me-1"></i>Discuter</a>@endif</div>
                         @foreach($sib->products as $sp)
-                            <div class="d-flex align-items-center gap-2 small text-muted mb-1"><img class="thumb" style="width:30px;height:30px" src="{{ $sp->image_url }}" alt="">{{ $sp->name }} × {{ $sp->pivot->quantity }}</div>
+                            <div class="d-flex align-items-center gap-2 small text-muted mb-1"><img class="thumb" style="width:30px;height:30px" src="{{ $sp->thumb_url }}" alt="">{{ $sp->name }} × {{ $sp->pivot->quantity }}</div>
                         @endforeach
                     </div>
                 @endforeach

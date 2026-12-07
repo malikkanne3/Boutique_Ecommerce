@@ -17,7 +17,7 @@
     <div class="col-md-2"><button class="btn btn-soft w-100"><i class="bi bi-search me-1"></i>Rechercher</button></div>
 </form>
 
-<div class="ui-card rise"><div class="table-responsive"><table class="table table-ui table-hover">
+<div class="ui-card rise"><div class="table-responsive"><table class="table table-ui table-hover table-stack">
     <thead><tr><th>Commande</th><th>Client</th>@if($prefix === 'admin')<th>Vendeur</th>@endif<th>Total</th><th>Statut</th><th>Livreur</th><th class="text-end">Actions</th></tr></thead>
     <tbody>
     @forelse($orders as $o)
