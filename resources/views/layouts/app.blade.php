@@ -2,12 +2,11 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Accueil') — E-Shop Sénégal</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('images/favicon.svg') }}">
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
-    <link rel="apple-touch-icon" href="{{ asset('images/apple-touch-icon.png') }}">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -16,6 +15,13 @@
     @include('partials.pwa-head', ['pwaTheme' => '#7c3aed'])
     @stack('meta')
     @stack('styles')
+    @php $pro = in_array(auth()->user()?->role, ['vendeur', 'livreur']); @endphp
+    <script>try{Object.assign(document.documentElement.dataset,{key:'{{ $pro ? 'theme-pro' : 'theme' }}',alt:'{{ $pro ? 'alt' : 'nuit' }}'});document.documentElement.dataset.theme=localStorage.getItem(document.documentElement.dataset.key)||'clair';document.documentElement.dataset.bsTheme=document.documentElement.dataset.theme==='nuit'?'dark':'light'}catch(e){}</script>
+    <link href="{{ asset('css/theme.css') }}?v={{ @filemtime(public_path('css/theme.css')) }}" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="{{ asset('css/fx.css') }}?v={{ @filemtime(public_path('css/fx.css')) }}" rel="stylesheet">
+    <link href="{{ asset('css/certification.css') }}?v={{ @filemtime(public_path('css/certification.css')) }}" rel="stylesheet">
+    <link href="{{ asset('css/glass.css') }}?v={{ @filemtime(public_path('css/glass.css')) }}" rel="stylesheet">
 </head>
 <body class="store">
 @include('partials.flash')
@@ -36,6 +42,8 @@
         </nav>
 
         <div class="d-flex align-items-center gap-2 ms-auto">
+            @include('partials.lang-picker')
+            @unless($pro)<button type="button" class="icon-btn" data-theme-toggle></button>@endunless
             <a href="{{ route('cart.index') }}" class="icon-btn" title="Panier"><i class="bi bi-cart3"></i>
                 @if($cartCount)<span class="dot">{{ $cartCount }}</span>@endif
             </a>
@@ -67,6 +75,20 @@
 
 <main class="py-4">@yield('content')</main>
 
+<nav class="hm-bar" aria-label="Navigation rapide">
+    <a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'on' : '' }}"><i class="bi bi-house"></i>Accueil</a>
+    <a href="{{ route('shop.index') }}" class="{{ request()->routeIs('shop.*') ? 'on' : '' }}"><i class="bi bi-grid"></i>Boutique</a>
+    <a href="{{ route('cart.index') }}" class="{{ request()->routeIs('cart.*') ? 'on' : '' }}"><i class="bi bi-cart3"></i>Panier @if($cartCount)({{ $cartCount }})@endif</a>
+    <a href="{{ auth()->check() ? auth()->user()->dashboardUrl() : route('login') }}"><i class="bi bi-person"></i>Compte</a>
+    @if(! auth()->check() || auth()->user()->role === 'client')<button type="button" data-bot aria-label="Ouvrir {{ \App\Support\Bot::name() }}"><img src="{{ \App\Support\Bot::icon() }}" alt="" width="24" height="24">{{ \App\Support\Bot::name() }}</button>@endif
+</nav>
+
+<nav class="gs" aria-label="Menu latéral">
+    @foreach([[route('home'), 'house', 'Accueil', 'home'], [route('shop.index'), 'grid', 'Boutique', 'shop.*'], [route('cart.index'), 'cart3', 'Panier', 'cart.*'], [route('favorites.index'), 'heart', 'Mes favoris', 'favorites.*'], [route('orders.index'), 'box-seam', 'Mes commandes', 'orders.*'], [route('eshopai'), 'robot', \App\Support\Bot::name(), 'eshopai'], [auth()->check() ? auth()->user()->dashboardUrl() : route('login'), 'person', 'Mon espace', '-']] as [$url, $icon, $label, $match])
+        <a href="{{ $url }}" class="{{ request()->routeIs($match) ? 'on' : '' }}" title="{{ $label }}"><i class="bi bi-{{ $icon }}"></i><span>{{ $label }}</span></a>
+    @endforeach
+</nav>
+
 <footer class="store-foot">
     <div class="container" style="max-width:1240px">
         <div class="row g-4">
@@ -87,6 +109,16 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="{{ asset('js/ui.js') }}?v={{ @filemtime(public_path('js/ui.js')) }}"></script>
+<script src="{{ asset('js/phone.js') }}?v={{ @filemtime(public_path('js/phone.js')) }}"></script>
+<meta name="search-suggest-url" content="{{ \App\Support\Pwa::rel(route('search.suggest')) }}">
+<script src="{{ asset('js/suggest.js') }}?v={{ @filemtime(public_path('js/suggest.js')) }}"></script>
 @stack('scripts')
+<script src="{{ asset('js/theme.js') }}?v={{ @filemtime(public_path('js/theme.js')) }}"></script>
+<script src="{{ asset('js/lang.js') }}?v={{ @filemtime(public_path('js/lang.js')) }}"></script>
+@if(! auth()->check() || auth()->user()->role === 'client') @include('partials.chatbot') @endif
+<script src="{{ asset('js/fx.js') }}?v={{ @filemtime(public_path('js/fx.js')) }}" defer></script>
+<script src="{{ asset('js/keep.js') }}?v={{ @filemtime(public_path('js/keep.js')) }}"></script>
+@auth @include('partials.live') @endauth
+@include('partials.smart')
 </body>
 </html>

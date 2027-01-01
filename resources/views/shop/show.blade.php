@@ -6,20 +6,32 @@
     $variantsData = $product->variants->map(fn ($v) => ['id' => $v->id, 'size' => $v->size, 'color' => $v->color, 'available' => (bool) $v->is_available])->values();
     $sizes  = $product->sizes;
     $colors = $product->colors;
-    $canBuy = $product->is_visible && $product->is_available && $product->has_available_option && ! $onVacation;
+    $isMine    = auth()->check() && $product->seller_id && (int) $product->seller_id === (int) auth()->id();
+    $shopClosed = false; // ouvert / fermé n'empêche jamais de commander : seul le mode vacances le fait
+    $canBuy = $product->is_visible && $product->is_available && $product->has_available_option && ! $product->is_sold_out && ! $onVacation && ! $shopClosed && ! $isMine;
 @endphp
 <div class="container" style="max-width:1140px">
-    <nav class="small mb-3 text-muted">
-        <a href="{{ route('home') }}">Accueil</a> / <a href="{{ route('shop.index') }}">Boutique</a>
-        @if($product->category) / <a href="{{ route('shop.index', ['category' => $product->category->slug]) }}">{{ $product->category->name }}</a>@endif
-    </nav>
+    <nav class="mb-3" aria-label="Fil d’Ariane"><ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ route('home') }}"><i class="bi bi-house"></i> Accueil</a></li>
+        <li class="breadcrumb-item"><a href="{{ route('shop.index') }}"><i class="bi bi-grid"></i> Boutique</a></li>
+        @if($product->category)<li class="breadcrumb-item"><a href="{{ route('shop.index', ['category' => $product->category->slug]) }}"><i class="bi bi-tag"></i> {{ $product->category->name }}</a></li>@endif
+    </ol></nav>
 
     <div class="row g-4 g-lg-5">
         <div class="col-md-6">
-            <div class="gallery rise"><img id="main-photo" src="{{ $product->gallery[0] }}" alt="{{ $product->name }}"></div>
+            <div class="pg">
+                <div class="pg-track">
+                    @foreach($product->gallery as $i => $url)<img @if($i === 0) id="main-photo" @else loading="lazy" @endif src="{{ $url }}" alt="{{ $product->name }} – photo {{ $i + 1 }}">@endforeach
+                </div>
+                @if(count($product->gallery) > 1)
+                    <button type="button" class="pg-btn prev" aria-label="Photo précédente"><i class="bi bi-chevron-left"></i></button>
+                    <button type="button" class="pg-btn next" aria-label="Photo suivante"><i class="bi bi-chevron-right"></i></button>
+                    <span class="pg-count">1 / {{ count($product->gallery) }}</span>
+                @endif
+            </div>
             @if(count($product->gallery) > 1)
                 <div class="thumbs">
-                    @foreach($product->gallery as $i => $url)<img src="{{ $url }}" alt="Photo {{ $i + 1 }}" class="{{ $i === 0 ? 'on' : '' }}" onclick="document.getElementById('main-photo').src=this.src;document.querySelectorAll('.thumbs img').forEach(function(x){x.classList.remove('on')});this.classList.add('on')">@endforeach
+                    @foreach($product->gallery as $i => $url)<img src="{{ $url }}" alt="Photo {{ $i + 1 }}" class="{{ $i === 0 ? 'on' : '' }}">@endforeach
                 </div>
             @endif
         </div>
@@ -51,6 +63,7 @@
             <div class="d-flex align-items-baseline gap-2 mb-2">
                 <span class="display-6 fw-bold text-accent" style="letter-spacing:-.03em">{{ $product->formatted_price }}</span>
                 @if($product->is_on_sale)<span class="price-old fs-5">{{ $product->formatted_original_price }}</span><span class="badge-sale">-{{ $product->discount_percent }}%</span>@endif
+                @if($product->is_on_sale && $product->discount_ends_at)<div class="mt-2"><span class="promo-count lg" data-countdown="{{ $product->discount_ends_at->toIso8601String() }}"><i class="bi bi-lightning-charge-fill"></i> Promo flash — se termine dans <b>…</b></span></div>@endif
             </div>
             @if($onVacation)
                 <div class="alert alert-warning d-flex gap-2 align-items-center py-2"><i class="bi bi-umbrella fs-5"></i><div><b>Boutique en vacances</b>@if($product->seller->vacation_until) — retour le {{ $product->seller->vacation_until->format('d/m/Y') }}@endif<br><small>{{ $product->seller->vacation_message ?: 'Les commandes sont suspendues temporairement.' }}</small></div></div>
@@ -86,9 +99,10 @@
                 @endif
 
                 <div class="mb-3" id="stock-line">
-                    @if(! $canBuy)<span class="text-danger fw-bold"><i class="bi bi-x-circle-fill me-1"></i>{{ $onVacation ? 'Boutique en vacances' : 'En rupture' }}</span>
+                    @if($isMine)<span class="text-muted fw-bold"><i class="bi bi-info-circle-fill me-1"></i>C'est votre produit : vous ne pouvez pas le commander (mais vous pouvez commander chez les autres boutiques).</span>
+                    @elseif(! $canBuy)<span class="text-danger fw-bold"><i class="bi bi-x-circle-fill me-1"></i>{{ $onVacation ? 'Boutique en vacances' : ($shopClosed ? 'Boutique fermée' : 'En rupture') }}</span>
                     @elseif($sizes->isEmpty() && $colors->isEmpty())
-                        <span class="stock-ok"><i class="bi bi-check-circle-fill me-1"></i>Disponible</span>
+                        <span class="stock-ok"><i class="bi bi-check-circle-fill me-1"></i>Disponible</span>@if($product->low_stock_label)<span class="pill pill-warn ms-2"><i class="bi bi-exclamation-triangle"></i>{{ $product->low_stock_label }}</span>@endif
                     @else<span class="text-muted"><i class="bi bi-hand-index me-1"></i>Choisissez vos options pour voir la disponibilité</span>@endif
                 </div>
 
@@ -96,7 +110,7 @@
                     <div class="d-flex flex-wrap gap-3 align-items-center">
                         <div class="qty" data-qty>
                             <button type="button" data-qty-minus aria-label="Moins">−</button>
-                            <input type="number" name="quantity" id="qty-input" value="1" min="1" max="{{ \App\Support\Cart::MAX_QTY }}" aria-label="Quantité">
+                            <input type="number" name="quantity" id="qty-input" value="1" min="1" max="{{ $product->max_order_qty }}" aria-label="Quantité">
                             <button type="button" data-qty-plus aria-label="Plus">+</button>
                         </div>
                         <button class="btn btn-primary btn-lg px-4 flex-grow-1" id="add-btn"><i class="bi bi-cart-plus me-2"></i>Ajouter au panier</button>
@@ -166,6 +180,7 @@
                     <div class="review-card">
                         <div class="d-flex align-items-center gap-2 mb-1"><x-avatar :user="$r->user" size="xs" /><b class="small">{{ $r->user ? \Illuminate\Support\Str::before($r->user->name, ' ') : 'Client' }}</b><x-stars :value="$r->rating" size=".85rem" /><small class="text-muted ms-auto">{{ $r->created_at->format('d/m/Y') }}</small></div>
                         @if($r->comment)<p class="mb-1">{{ $r->comment }}</p>@endif
+                        @if($r->photo_urls)<div class="d-flex gap-2 flex-wrap my-2">@foreach($r->photo_urls as $u)<a href="{{ $u }}" target="_blank" rel="noopener" aria-label="Voir la photo"><img src="{{ $u }}" alt="Photo de l'avis" loading="lazy" style="width:78px;height:78px;object-fit:cover;border-radius:12px;border:1px solid var(--border)"></a>@endforeach</div>@endif
                         @if($r->reply)<div class="review-reply"><b>Réponse de {{ $product->seller_name }} :</b> {{ $r->reply }}</div>@endif
                         @auth
                             @if(auth()->id() === (int) $r->seller_id && ! $r->reply)
@@ -181,13 +196,15 @@
         </div>
     </div>
 
+    @include('shop._questions')
+
     @if($recent->count())
         <div class="section-head"><h2>Récemment consultés</h2></div>
         <div class="row g-3">@foreach($recent as $p)<div class="col-6 col-md-4 col-lg-2"><x-product-card :product="$p" /></div>@endforeach</div>
     @endif
 
     @if($related->count())
-        <div class="section-head"><h2>Dans la même catégorie</h2></div>
+        <div class="section-head"><h2>Produits similaires</h2></div>
         <div class="row g-3">@foreach($related as $p)<div class="col-6 col-md-3"><x-product-card :product="$p" /></div>@endforeach</div>
     @endif
 </div>

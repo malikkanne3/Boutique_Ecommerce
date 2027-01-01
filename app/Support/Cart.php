@@ -6,7 +6,9 @@ use App\Models\Product;
 /**
  * Panier en session. Clé d'une ligne : "{produit}:{variante}" (variante 0 = produit sans taille/couleur).
  * Prix et disponibilité (disponible / en rupture) sont toujours recalculés depuis la base.
- * Il n'y a pas de stock chiffré : la quantité n'est limitée que par MAX_QTY (anti-erreur de saisie).
+ * La quantité est plafonnée par MAX_QTY et, si le vendeur a limité sa quantité, par le stock restant.
+ * Seul le mode vacances du vendeur bloque les commandes (ouvert / fermé n'est qu'une information).
+ * Un vendeur ne peut pas commander ses propres produits (il peut commander ceux des autres boutiques).
  */
 class Cart
 {
@@ -38,6 +40,9 @@ class Cart
             if (! $p || ! $p->is_purchasable || ($p->seller && $p->seller->on_vacation)) {
                 continue;
             }
+            if (auth()->check() && $p->seller_id && (int) $p->seller_id === (int) auth()->id()) {
+                continue; // son propre article
+            }
 
             $variant = null;
             if ($p->variants->isNotEmpty()) {
@@ -50,7 +55,7 @@ class Cart
                 }
             }
 
-            $qty  = min(max((int) ($row['quantity'] ?? 1), 1), self::MAX_QTY);
+            $qty  = min(max((int) ($row['quantity'] ?? 1), 1), max(1, $p->max_order_qty));
             $unit = $p->priceForQty($qty);
             $newKey = self::key($pid, $variant ? $variant->id : 0);
 

@@ -4,7 +4,9 @@
  * - Les fichiers fixes (CSS, JS, images du site, polices, Bootstrap) sont gardés sur le téléphone :
  *   le site s'ouvre plus vite et consomme moins de data.
  * - Pour forcer la mise à jour du cache, changez VERSION. */
-const VERSION = 'v2';
+const VERSION = 'v9';
+// Barre d'état Android : l'icône « badge » doit être une silhouette blanche sur fond transparent (sinon : carré blanc)
+const BADGE = new URL('images/pwa/badge-96.png', self.registration.scope).href;
 const STATIC_CACHE = 'eshop-static-' + VERSION;
 const IMAGE_CACHE  = 'eshop-img-' + VERSION;
 const MAX_IMAGES   = 120;
@@ -91,7 +93,7 @@ self.addEventListener('push', function (event) {
       if (res.ok) { var j = await res.json(); if (j && j.title) { data = j; } }
     } catch (e) { /* hors ligne : message générique */ }
     return self.registration.showNotification(data.title, {
-      body: data.body, icon: ICON, badge: ICON, tag: 'eshop-notif', renotify: true, data: { url: data.url }
+      body: data.body, icon: data.icon || ICON, badge: BADGE, tag: 'eshop-notif', renotify: true, vibrate: [120, 60, 120], data: { url: data.url }
     });
   })());
 });

@@ -95,3 +95,170 @@ MISE A JOUR MESSAGERIE (liee aux commandes)
   rubrique "Autres vendeurs de ce panier" avec un bouton par vendeur.
 - Livreur : boutons "Ecrire au client" / "Ecrire au vendeur" sur chaque mission.
 - Les anciennes conversations avec des personnes non liees sont masquees (pas supprimees).
+
+RESPONSIVE (telephone / tablette / ordinateur)
+- Toute l'application est adaptee aux ecrans de 320 px a grand ecran : vitrine, panier, paiement, 4 tableaux de bord,
+  messagerie, facture, bon de livraison.
+- Verification faite avec un navigateur automatise : 12 pages x 6 largeurs (320, 360, 390, 480, 768, 1024 px), aucun debordement horizontal.
+- Si un texte deborde encore quelque part, notez la page et l'appareil et dites-le moi.
+
+ESPACE LIVREUR — INTERFACE AMELIOREE (theme orange conserve)
+- Statut compact : interrupteurs "Disponible" et "Partage de position".
+- Onglets "A accepter / En cours / Tournee" avec compteurs (l'onglet utile s'ouvre tout seul).
+- Alerte "Nouvelle mission" : la page verifie toutes les 30 s et vibre / affiche un bandeau quand une livraison est assignee.
+- Carte de mission : trajet vendeur -> client, distance, GPS, gros boutons (Appeler, Itineraire, Client, Vendeur, Bon),
+  articles repliables, preuve de livraison (code ou photo), incident repliable, montant a encaisser bien visible, gain de la course (part des frais de zone) et alerte si paiement Wave / Orange Money non confirme.
+- Page "Gains" : chiffres du jour/semaine/mois/total, barres hebdomadaires, historique compact avec le gain de chaque course.
+
+REFONTE INTERFACE — CLIENT / VENDEUR / ADMIN (themes conserves)
+- Cartes KPI animees : compteurs qui montent, mini-courbe qui se dessine, tendance (+12 % vs periode precedente), reflet qui suit le curseur.
+- Bandeau d'accueil (salutation, date, raccourcis), alertes animees, graphiques Chart.js (ventes + commandes, repartition, categories, depenses).
+- Periode 7 j / 30 j / 90 j sur les tableaux de bord vendeur et admin.
+- Classements animes (meilleurs produits / vendeurs), anneau de sante, chronologie d'activite, commandes en direct.
+- En-tete d'application : recherche rapide Ctrl+K (ou "/"), cloche de notifications deroulante, menu du compte, menu lateral reductible.
+- Sur telephone : barre de navigation du bas (admin, vendeur, client) avec bouton "Menu" ; la recherche Ctrl+K reste accessible par la loupe.
+- Cette refonte ne demande aucune migration. Faire Ctrl+F5 apres installation.
+
+AMELIORATIONS CONNEXION / CALENDRIER / ESPACE LIVREUR
+- Pages de connexion et d'inscription du client refaites (meme theme violet) : panneau d'accueil anime, onglets Connexion / Inscription,
+  champs avec icones, afficher/masquer le mot de passe, alerte Verr. Maj, force du mot de passe, verification de la confirmation,
+  apercu de la photo, choix Acheter / Vendre en cartes, champ boutique qui se deplie.
+- Pages de connexion vendeur, livreur et admin (liens secrets) : meme refonte, contenu propre a chaque espace, theme conserve.
+  Pages "mot de passe oublie", "nouveau mot de passe" et "mot de passe provisoire" harmonisees.
+- Calendrier global dans les tableaux de bord vendeur, livreur et admin : navigation par mois (fleches, glisser sur telephone,
+  clavier), points colores par type d'evenement, agenda du jour cliquable, resume du mois.
+    Vendeur : commandes, livraisons, litiges, fin du mode vacances.
+    Livreur : missions, livraisons (avec gains), incidents.
+    Admin   : commandes et livraisons par jour, inscriptions, demandes vendeur a valider, litiges, annonces.
+  Donnees : route calendar.events (CalendarController) ; script public/js/calendar.js ; partiel partials/calendar.blade.php.
+- Tableau de bord livreur entierement repense (meme theme orange) : bandeau d'accueil (salutation, statut en ligne, gains du jour,
+  objectif du jour modifiable avec anneau de progression), disponibilite et position en direct, indicateurs avec tendances,
+  raccourcis (gains, messages, profil), missions en onglets avec une nouvelle carte (itineraire, tournee, CARTE des livraisons),
+  graphique des 7 derniers jours, performance (taux de reussite, moyenne, meilleure journee, incidents), calendrier.
+- Aucune migration. Faire Ctrl+F5 apres installation.
+
+CORRECTIFS CONNEXION + CHOIX DU PAYS POUR LES NUMEROS
+- Icones des champs (email, mot de passe...) mal placees sur les pages vendeur / livreur / admin : corrige (le theme des espaces
+  pro imposait son propre espacement). Le style d'auto-remplissage du navigateur (fond bleu) garde aussi les couleurs du theme.
+- "Mot de passe oublie" : la page est maintenant aux couleurs de l'espace d'origine (vendeur vert, livreur orange, admin sombre,
+  client violet). Le lien de reinitialisation recu par e-mail ouvre aussi la page du bon theme, et apres le changement de mot de
+  passe le compte revient sur la connexion de SON espace. Code : app/Support/AuthTheme.php.
+- Tous les champs "telephone" (inscription, profil : telephone + WhatsApp, creation de compte admin, paiement) ont un selecteur de
+  pays avec drapeau et indicatif, recherche par nom ou indicatif, Senegal par defaut. Le numero est enregistre au format
+  international (ex. +221 77 123 45 67) ; les anciens numeros sans indicatif sont lus comme senegalais. Les drapeaux sont des images
+  (les drapeaux emoji ne s'affichent pas sous Windows). Code : public/js/phone.js (s'applique a tout input type="tel").
+
+MISE A JOUR : MESSAGERIE, SECURITE ADMIN, BOUTIQUES, LIVREURS, FACTURES, ICONES  (migration necessaire)
+>>> Lancer :  php artisan migrate   puis   php artisan optimize:clear   (et Ctrl+F5)
+- Notification dans la barre d'etat du telephone : l'icone "badge" etait une image pleine (Android n'en garde que la forme = carre
+  blanc). Une vraie silhouette blanche transparente est maintenant utilisee (public/images/pwa/badge-96.png). L'icone de la
+  notification est aussi celle du role du destinataire.
+- Icones d'application (ecran d'accueil) par role, aux couleurs du theme : client = sac violet, vendeur = boutique verte,
+  livreur = camionnette orange, admin = bouclier indigo. Un manifeste par role (/manifest.webmanifest?r=vendeur ...) : nom, page de
+  depart et raccourcis propres a chaque espace ; on peut installer plusieurs espaces. Pour changer l'icone d'une app deja
+  installee : la desinstaller puis la reinstaller depuis la page de connexion de son espace.
+- Inscription : "Vendre" bascule toute la page sur le theme vendeur (vert, textes adaptes), "Acheter" garde le theme client.
+- Messagerie refaite façon WhatsApp (tous les espaces) : liste avec recherche et filtres (non lues, contacts, groupes), heure intelligente,
+  coches envoye / lu, pastille verte "en ligne", "vu aujourd'hui a 14:32 / hier / lundi...", envoi sans rechargement, nouveaux messages
+  en direct, separateurs de jours, bouton "aller en bas", emojis, Entree = envoyer, retour liste/conversation sur telephone.
+  La presence repose sur un signal envoye chaque minute par le navigateur (route presence.ping) : en ligne = actif depuis moins de 2 min.
+- Annonces et textes : correction des debordements sur telephone (boutons, pastilles, cartes, listes, annonces, notifications).
+  Les boutons font maintenant passer leur texte a la ligne au lieu de le couper.
+- Facture : logo E-Shop SN + logo de la boutique concernee sur la facture, le bon de livraison ET dans l'e-mail final. Quand le livreur
+  confirme la livraison avec le code, le client recoit un e-mail contenant sa facture complete, avec la facture jointe en fichier.
+- Un vendeur ne peut pas commander son propre article (panier, fiche produit, carte produit) mais peut commander chez les autres boutiques
+  (menu "Mes achats" et "Mon panier" ajoutes a son espace).
+- Admin : plus de "Voir la boutique". Le bloc profil en bas du menu latéral est cliquable et ouvre le profil de l'utilisateur.
+- Boutique : etat "Ouvert" (vert) / "Ferme" (rouge) avec icone sur la page boutique, les cartes produits et la fiche produit ; sur son
+  tableau de bord le vendeur peut "Fermer maintenant" / "Ouvrir maintenant" / "Suivre mes horaires". Fermee par le vendeur ou en
+  vacances = commande impossible.
+- Stock : disponible / rupture + QUANTITE LIMITEE facultative. Quantite vide = illimitee. Le stock baisse a chaque commande, le produit
+  passe en rupture a 0, et la quantite revient en cas d'annulation. "Plus que X en stock" s'affiche quand il en reste 5 ou moins.
+- Double authentification administrateur : apres le mot de passe, un code a 6 chiffres est envoye par e-mail (valable 10 min, 5 essais).
+  Necessite que l'envoi d'e-mails fonctionne. En urgence, mettre ADMIN_2FA=false dans le .env.
+- Livreurs : un vendeur peut proposer un livreur (menu "Mes livreurs"). Le compte reste en attente jusqu'a la validation de l'admin, qui
+  declenche l'envoi des identifiants au livreur. Les livreurs valides sont COMMUNS a toutes les boutiques : tout vendeur peut leur
+  assigner une commande. La liste d'assignation affiche leur photo, leur statut (en ligne / disponible) et leurs missions en cours.
+
+MISE A JOUR : FACTURE PDF, REMBOURSEMENT EN 7 JOURS, TRANSFERT DE MESSAGE  (migration necessaire)
+>>> Lancer :  php artisan migrate   puis   php artisan optimize:clear
+- Badges Ouvert / Ferme : affiches UNIQUEMENT sur la page boutique du vendeur (plus sur les cartes ni la fiche produit). Ouvert ou ferme,
+  les clients peuvent toujours commander : seul le MODE VACANCES bloque les commandes. Les boutons "Fermer / Ouvrir maintenant" du
+  tableau de bord changent seulement l'affichage de la page boutique.
+- Transfert de message (messagerie) : panneau "Transferer a..." refait (recherche, plusieurs destinataires, sans rechargement de page).
+  Le serveur traite chaque destinataire separement : une erreur sur l'un ne fait plus planter l'ensemble.
+- Facture jointe a l'e-mail de livraison : vrai fichier PDF (Facture-CMD-xxxx.pdf) avec logo E-Shop SN + logo de la boutique, genere sans
+  bibliotheque supplementaire. Le client l'ouvre, le telecharge ou l'imprime. Bouton "Telecharger le PDF" aussi sur la page de la facture.
+- Delai pour signaler un probleme / demander un remboursement : 7 jours apres la livraison (au lieu de 14). Modifiable avec DISPUTE_DAYS=
+  dans le .env.
+- Parcours du remboursement :
+    1. Le client ouvre un litige (dans les 7 jours). Le vendeur peut demander le retour du produit, puis confirme l'avoir recu.
+    2. Le vendeur ACCEPTE (montant, remboursement partiel possible) ou REFUSE (motif obligatoire, communique au client dans la
+       discussion et par e-mail ; le client peut alors demander l'arbitrage de l'admin).
+    3. Si accepte : le vendeur envoie l'argent puis publie la PREUVE (reference Wave / Orange / facture et/ou photo ou capture du
+       paiement). La reponse avec la preuve apparait dans la discussion du litige.
+    4. L'ADMIN demande au client de confirmer la reception (notification + e-mail + message dans la discussion).
+    5. Le CLIENT confirme "J'ai bien recu" ou signale "Pas recu" (l'admin et le vendeur sont alertes).
+    6. L'ADMIN cloture le litige (possible uniquement apres la confirmation du client).
+  Le panneau "Retour & remboursement" affiche ces etapes en temps reel. Un remboursement decide par l'admin (arbitrage) suit le meme parcours.
+
+MISE A JOUR : AFFICHES PROMO, CATEGORIES, GROUPES, LOCALISATION, QR, INSTALLATION  (migration necessaire)
+>>> Lancer :  php artisan migrate   puis   php artisan optimize:clear   (et Ctrl+F5)
+- Panier : une seule barre "Commander" (la barre fixe du bas est supprimee).
+- Bouton "Partager sur WhatsApp" geant sur la page Ma boutique : corrige (conflit de nom de classe CSS avec la messagerie).
+- QR codes du vendeur : le 1er (boutique / produit) est inchange ; l'affiche "E-Shop SN" a droite pointe maintenant vers la PLATEFORME
+  (page d'accueil), avec ses propres boutons Telecharger / Imprimer.
+- Localisation de la boutique : dans Profil > boutique, le vendeur saisit une adresse en texte et/ou sa position exacte (bouton
+  "Utiliser ma position"). Les clients voient "Ou nous trouver" (texte, mini-carte, lien itineraire) sur la page boutique.
+- Groupes de discussion : photo de groupe a la creation ; le createur peut la changer ou la retirer (panneau Membres). Elle apparait dans
+  la liste, l'en-tete et le panneau de transfert.
+- Categories : l'admin ajoute une image a chaque categorie (creation / modification). Elle s'affiche dans la liste admin, sur l'accueil
+  et dans les filtres de la boutique.
+- Affiches promo (menu Admin > Affiches promo) : l'admin cree des affiches pour la page d'accueil des clients a partir de modeles
+  (Noel, Nouvel An, Paques, Tabaski, Korite, Ramadan, Saint-Valentin, Fete des meres, Independance, Rentree, Soldes, Black Friday,
+  Personnalise) : titre, accroche, pastille (-30 %), bouton, lien, image de fond facultative, dates de debut/fin, ordre, activation.
+  Apercu en direct. Diaporama automatique sur l'accueil pendant la periode choisie.
+- Installation de l'application :
+    * Le manifeste utilise desormais des liens relatifs et se lit avec les cookies (crossorigin="use-credentials") : necessaire derriere
+      ngrok gratuit, dont la page d'avertissement peut sinon etre renvoyee a la place du manifeste et bloquer l'installation.
+    * Juste apres la connexion / l'inscription, une fenetre propose d'installer l'application de SON espace (icone et couleurs du role).
+      Bouton direct si le navigateur le permet, sinon mode d'emploi adapte (Chrome, Edge, Safari iPhone).
+    * Les liens du site peuvent s'ouvrir dans l'application installee (handle_links / launch_handler).
+  Si l'installation reste impossible avec ngrok GRATUIT : ouvrez d'abord le site, cliquez sur "Visit Site" (page d'avertissement ngrok),
+  rechargez, puis installez. Pour une installation fiable, utilisez un domaine ngrok payant/statique ou un hebergement en https.
+
+CORRECTIFS : AFFICHES + PANIER PERSISTANT  (migration necessaire)
+>>> Lancer :  php artisan migrate   puis   php artisan optimize:clear
+- Admin > Affiches promo > "Nouvelle affiche" renvoyait une erreur serveur : la directive Blade @json decoupe son contenu a chaque
+  virgule, ce qui cassait le formulaire. Corrige (et verifie dans toutes les autres vues).
+- Panier persistant : le panier d'un client connecte est enregistre en base (table user_carts). Il reste la apres deconnexion /
+  reconnexion, et se retrouve sur un autre appareil. Les articles ajoutes avant de se connecter sont fusionnes avec le panier enregistre.
+  Un article n'est retire que s'il est commande, supprime du panier, ou devenu indisponible.
+
+MISE A JOUR : NOTIFICATIONS, NOTE LIVREUR, 2FA VENDEUR, IMPORT, RECHERCHE, AVIS, PROMOS, RELANCES  (migration necessaire)
+>>> Lancer :  php artisan migrate   puis   php artisan optimize:clear   (et Ctrl+F5)
+- Notifications : le choix est enregistre. Si l'appareil a deja autorise les notifications, l'abonnement est relie AUTOMATIQUEMENT
+  au compte a chaque connexion (plus de demande, plus de reabonnement). Le message n'apparait que sur un appareil jamais autorise ;
+  si l'utilisateur desactive volontairement, on ne le redemande plus.
+- Note du livreur : apres la livraison, le client note son livreur (1 a 5 etoiles + commentaire) depuis le detail de la commande.
+  La note moyenne apparait sur le tableau de bord du livreur, dans la liste d'assignation et dans "Mes livreurs" du vendeur.
+- Double authentification des VENDEURS : comme l'admin, un code a 6 chiffres est envoye par e-mail apres le mot de passe.
+  Pour la couper : VENDEUR_2FA=false dans le .env (admin : ADMIN_2FA=false).
+- Import de produits (vendeur > Mes produits > Importer) : fichier Excel (.xlsx) ou CSV, modele telechargeable, apercu avec verification
+  de chaque ligne (categorie inconnue, prix invalide, doublons...) avant creation ; 500 produits maximum par import.
+  Colonnes : Nom, Categorie, Prix (obligatoires), Description, Disponible, Quantite, Tailles, Couleurs, Image (lien), Reduction %, Fin de la reduction.
+- Recherche : suggestions pendant la frappe (produits, categories, boutiques), recherche multi-mots (nom, description, categorie, boutique),
+  filtre par VILLE (le vendeur renseigne sa ville dans son profil), prix mini / maxi, et "Produits similaires" (meme categorie, prix proches).
+- Avis avec PHOTOS (3 maximum, depuis le detail de la commande) et QUESTIONS / REPONSES sur chaque produit : les clients posent des questions,
+  le vendeur repond (menu "Questions"), notifications dans les deux sens.
+- Codes promo (Admin > Codes promo) : pourcentage ou montant fixe, panier minimum, limite totale et par client, dates. Le client saisit le
+  code dans le panier ; la reduction s'applique aux ARTICLES (pas a la livraison) et se repartit entre les commandes des vendeurs.
+  Visible sur la facture et les e-mails. Annuler une commande rend l'utilisation du code au client.
+  Attention : la reduction diminue le montant paye, donc ce que recoit le vendeur.
+- Affiches promo : on peut lier un code promo a une affiche ("Code TABASKI26" copiable) et afficher un COMPTE A REBOURS jusqu'a la fin.
+  Les promotions flash des produits (reduction avec date de fin) affichent aussi un compte a rebours.
+- Paniers abandonnes : un client qui laisse des articles 6 h sans commander recoit une notification + un e-mail "Vous avez oublie des articles"
+  (une relance maximum tous les 3 jours). Fonctionne seul (declenche par l'activite du site, toutes les 30 min). Pour une relance a l'heure
+  exacte, ajoutez la tache cron :  * * * * * php /chemin/vers/ecommerce/artisan schedule:run >> /dev/null 2>&1
+  Test manuel : php artisan shop:cart-reminders
+

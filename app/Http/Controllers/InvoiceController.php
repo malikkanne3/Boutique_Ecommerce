@@ -7,6 +7,23 @@ use Illuminate\Support\Facades\Storage;
 /** Facture et bon de livraison imprimables (impression ou « Enregistrer en PDF » du navigateur). */
 class InvoiceController extends Controller
 {
+    /** Facture au format PDF (téléchargement). */
+    public function pdf(Order $order)
+    {
+        $me = auth()->user();
+        abort_unless(
+            $me->isAdmin() || (int) $order->user_id === $me->id || ($order->seller_id && (int) $order->seller_id === $me->id),
+            403
+        );
+        $order->load(['products', 'seller', 'user']);
+
+        return response(\App\Support\InvoicePdf::render($order), 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . \App\Support\InvoicePdf::filename($order) . '"',
+            'Cache-Control'       => 'private, max-age=0, must-revalidate',
+        ]);
+    }
+
     public function invoice(Order $order)
     {
         $me = auth()->user();

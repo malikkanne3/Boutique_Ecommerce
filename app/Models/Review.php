@@ -5,9 +5,15 @@ use Illuminate\Database\Eloquent\Model;
 
 class Review extends Model
 {
-    protected $fillable = ['user_id', 'product_id', 'seller_id', 'order_id', 'rating', 'comment', 'reply', 'is_hidden'];
+    protected $fillable = ['user_id', 'product_id', 'seller_id', 'order_id', 'rating', 'comment', 'reply', 'is_hidden', 'photos'];
 
-    protected $casts = ['is_hidden' => 'boolean'];
+    protected $casts = ['is_hidden' => 'boolean', 'photos' => 'array'];
+
+    /** URLs publiques des photos jointes à l'avis. */
+    public function getPhotoUrlsAttribute(): array
+    {
+        return collect($this->photos ?: [])->map(fn ($p) => asset('storage/' . ltrim($p, '/')))->all();
+    }
 
     protected static function booted(): void
     {

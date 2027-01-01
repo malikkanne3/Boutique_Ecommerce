@@ -87,17 +87,32 @@
                 @if(in_array($order->status, ['confirmed', 'assigned', 'problem']))
                     <form action="{{ route($prefix.'.orders.update', $order) }}" method="POST" @if($order->payment_status !== 'paid' && $order->payment_method !== 'cash') data-confirm="Le paiement {{ $order->payment_label }} n'est pas encore confirmé. Assigner quand même un livreur ?" @endif>@csrf @method('PUT')<input type="hidden" name="action" value="assign">
                         <label class="form-label">{{ $order->status === 'assigned' ? 'Changer de livreur' : 'Assigner un livreur' }}</label>
-                        <select name="livreur_id" class="form-select mb-2" required>
-                            <option value="">Choisir un livreur…</option>
-                            @foreach($livreurs as $l)<option value="{{ $l->id }}" @selected($order->livreur_id === $l->id) @disabled(! $l->is_available)>{{ $l->name }} — {{ $l->active_count }} mission(s) en cours{{ $l->is_available ? '' : ' (indisponible)' }}</option>@endforeach
-                        </select>
+                        <div class="lv-pick" role="radiogroup" aria-label="Choisir un livreur">
+                            @foreach($livreurs as $l)
+                                @php $mine = (int) $l->created_by === (int) auth()->id(); @endphp
+                                <label class="lv-opt {{ $l->is_available ? '' : 'off' }}">
+                                    <input type="radio" name="livreur_id" value="{{ $l->id }}" @checked($order->livreur_id === $l->id) @disabled(! $l->is_available) required>
+                                    <span class="lv-card">
+                                        <x-avatar :user="$l" size="lg" :presence="true" />
+                                        <span class="lv-info">
+                                            <b>{{ $l->name }}</b>
+                                            @php $lr = $l->livreur_rating; @endphp
+                                            <small>@if($lr['avg'])<i class="bi bi-star-fill" style="color:#f59e0b"></i> {{ $lr['avg'] }}/5 ({{ $lr['count'] }}) · @endif{{ $l->active_count }} mission(s) en cours</small>
+                                            <small class="{{ $l->is_available ? 'text-success' : 'text-danger' }}"><i class="bi bi-circle-fill me-1" style="font-size:.45rem"></i>{{ $l->is_available ? 'Disponible' : 'Indisponible' }}@if($l->is_online) · <span class="online-txt">en ligne</span>@endif</small>
+                                            @if($mine)<small class="lv-mine"><i class="bi bi-person-check"></i> Créé par vous</small>@endif
+                                        </span>
+                                        <i class="bi bi-check-circle-fill lv-check"></i>
+                                    </span>
+                                </label>
+                            @endforeach
+                        </div>
                         <button class="btn btn-primary w-100"><i class="bi bi-truck me-1"></i>Assigner</button>
-                        @if($livreurs->isEmpty())<small class="text-muted d-block mt-2">Aucun livreur disponible. Demandez à l'admin d'en créer un.</small>@endif
+                        @if($livreurs->isEmpty())<small class="text-muted d-block mt-2">Aucun livreur validé pour le moment. Vous pouvez en proposer un dans « Mes livreurs » (validation par l'administration).</small>@endif
                     </form>
                 @endif
 
                 @if($order->livreur)
-                    <div class="p-3 rounded-3" style="background:var(--accent-soft)"><small class="text-muted d-block">Livreur</small><b>{{ $order->livreur->name }}</b>
+                    <div class="p-3 rounded-3" style="background:var(--accent-soft)"><small class="text-muted d-block mb-1">Livreur</small><div class="d-flex align-items-center gap-2"><x-avatar :user="$order->livreur" size="md" :presence="true" /><div class="min-w-0"><b class="d-block text-truncate">{{ $order->livreur->name }}</b><small class="{{ $order->livreur->is_online ? 'online-txt' : 'text-muted' }}">{{ $order->livreur->last_seen_label }}</small></div></div>
                         <a href="{{ route('messages.conversation', $order->livreur) }}" class="small d-block mt-1"><i class="bi bi-chat-dots"></i> Envoyer un message</a></div>
                 @endif
 

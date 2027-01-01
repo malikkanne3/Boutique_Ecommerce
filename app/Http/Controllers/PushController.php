@@ -21,6 +21,11 @@ class PushController extends Controller
             ['user_id' => auth()->id(), 'endpoint' => $data['endpoint'], 'user_agent' => mb_substr((string) $request->userAgent(), 0, 255)]
         );
 
+        // Choix mémorisé : plus besoin de redemander à chaque connexion
+        if ($request->boolean('explicit') && Schema::hasColumn('users', 'push_pref')) {
+            auth()->user()->forceFill(['push_pref' => 'on'])->saveQuietly();
+        }
+
         return response()->json(['ok' => true]);
     }
 
@@ -28,6 +33,9 @@ class PushController extends Controller
     {
         $data = $request->validate(['endpoint' => ['required', 'string', 'max:2000']]);
         PushSubscription::where('user_id', auth()->id())->where('endpoint_hash', hash('sha256', $data['endpoint']))->delete();
+        if (Schema::hasColumn('users', 'push_pref')) {
+            auth()->user()->forceFill(['push_pref' => 'off'])->saveQuietly();   // désactivation volontaire : on ne le redemande plus
+        }
 
         return response()->json(['ok' => true]);
     }
@@ -56,6 +64,7 @@ class PushController extends Controller
             'title' => $first->title,
             'body'  => \Illuminate\Support\Str::limit((string) $first->body, 140) . ($extra > 0 ? " (+{$extra} autre" . ($extra > 1 ? 's' : '') . ')' : ''),
             'url'   => $first->link ? (str_starts_with($first->link, 'http') ? $first->link : url($first->link)) : url('/notifications'),
+            'icon'  => asset('images/pwa/' . (auth()->user()?->role ?: 'client') . '-192.png'),
         ]);
     }
 

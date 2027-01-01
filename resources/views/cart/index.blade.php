@@ -69,7 +69,22 @@
                 <div class="d-flex justify-content-between mb-2"><span class="text-muted">Livraison</span><b>{{ \App\Models\DeliveryZone::active()->exists() ? 'Selon votre zone (étape suivante)' : 'À convenir' }}</b></div>
                 @if($groups->count() > 1)<div class="alert alert-info small py-2 mt-3"><i class="bi bi-info-circle me-1"></i>Vos articles viennent de {{ $groups->count() }} vendeurs : {{ $groups->count() }} commandes seront créées.</div>@endif
                 <hr>
-                <div class="d-flex justify-content-between align-items-center mb-3"><span class="fw-bold">Total</span><span class="fs-4 fw-bold text-accent">{{ number_format($total, 0, ',', ' ') }} FCFA</span></div>
+                @if(\App\Support\CartCoupon::available())
+                    @auth
+                        @if($coupon)
+                            <div class="d-flex justify-content-between align-items-center small mb-1"><span class="text-muted"><i class="bi bi-ticket-perforated me-1"></i>Code <b>{{ $coupon->code }}</b> ({{ $coupon->label }})</span><b class="text-success">- {{ number_format($discount, 0, ',', ' ') }} FCFA</b></div>
+                            <form action="{{ route('coupon.remove') }}" method="POST" class="mb-3">@csrf @method('DELETE')<button class="btn btn-link btn-sm p-0 text-danger" data-no-loading>Retirer le code</button></form>
+                        @else
+                            <form action="{{ route('coupon.apply') }}" method="POST" class="coupon-form mb-1">@csrf
+                                <input type="text" name="code" class="form-control" placeholder="Code promo" maxlength="40" autocomplete="off" autocapitalize="characters" aria-label="Code promo"><button class="btn btn-soft" data-no-loading>Appliquer</button></form>
+                            @if($couponError)<div class="small text-danger mb-2"><i class="bi bi-exclamation-circle me-1"></i>{{ $couponError }}</div>@endif
+                            <div class="mb-3"></div>
+                        @endif
+                    @else
+                        <div class="small text-muted mb-3"><i class="bi bi-ticket-perforated me-1"></i>Un code promo ? <a href="{{ route('login') }}" class="fw-bold">Connectez-vous</a> pour l'utiliser.</div>
+                    @endauth
+                @endif
+                <div class="d-flex justify-content-between align-items-center mb-3"><span class="fw-bold">Total</span><span class="fs-4 fw-bold text-accent">{{ number_format(max(0, $total - ($discount ?? 0)), 0, ',', ' ') }} FCFA</span></div>
                 <a href="{{ route('checkout.index') }}" class="btn btn-primary btn-lg w-100">Commander <i class="bi bi-arrow-right ms-1"></i></a>
                 <a href="{{ route('shop.index') }}" class="btn btn-soft w-100 mt-2">Continuer mes achats</a>
                 <ul class="list-unstyled small text-muted mt-3 mb-0">
@@ -79,10 +94,6 @@
                 </ul>
             </div>
         </div>
-    </div>
-    <div class="cart-sticky-bar" role="region" aria-label="Total du panier">
-        <div><small>Total</small><b>{{ number_format($total, 0, ',', ' ') }} FCFA</b></div>
-        <a href="{{ route('checkout.index') }}" class="btn btn-primary">Commander <i class="bi bi-arrow-right ms-1"></i></a>
     </div>
     @endif
 </div>

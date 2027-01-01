@@ -79,6 +79,54 @@
     } else { document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('in'); }); }
   });
 
+  /* ---- Interface « application » : lueur qui suit le curseur, cascade, ondulation, palette Ctrl+K, menu compact ---- */
+  document.addEventListener('pointermove', function (e) {
+    var card = e.target.closest && e.target.closest('.kpi, .glow'); if (!card) return;
+    var r = card.getBoundingClientRect(); card.style.setProperty('--mx', (e.clientX - r.left) + 'px'); card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.btn'); if (!b || b.disabled) return;
+    var r = b.getBoundingClientRect(), d = Math.max(r.width, r.height), s = document.createElement('span');
+    s.className = 'ripple'; s.style.width = s.style.height = d + 'px'; s.style.left = (e.clientX - r.left - d / 2) + 'px'; s.style.top = (e.clientY - r.top - d / 2) + 'px';
+    b.appendChild(s); setTimeout(function () { s.remove(); }, 650);
+  });
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.stagger').forEach(function (g) { Array.prototype.forEach.call(g.children, function (c, i) { c.style.setProperty('--i', i); }); });
+    document.querySelectorAll('.skeleton[data-ready]').forEach(function (s) { setTimeout(function () { s.classList.remove('skeleton'); }, 900); });
+    // menu latéral compact (mémorisé)
+    try { if (localStorage.getItem('side_mini') === '1') document.body.classList.add('side-mini'); } catch (e) {}
+    document.querySelectorAll('[data-side-toggle]').forEach(function (b) { b.addEventListener('click', function () {
+      document.body.classList.toggle('side-mini'); try { localStorage.setItem('side_mini', document.body.classList.contains('side-mini') ? '1' : '0'); } catch (e) {}
+    }); });
+
+    // palette de commandes (Ctrl/Cmd + K ou « / »)
+    var cmd = document.getElementById('cmd'); if (!cmd) return;
+    var input = cmd.querySelector('input'), items = Array.prototype.slice.call(cmd.querySelectorAll('.cmd-item[data-label]')), sel = 0, shopLink = cmd.querySelector('[data-shop-search]');
+    function visible() { return items.filter(function (i) { return !i.hidden; }); }
+    function mark() { var v = visible(); v.forEach(function (i, n) { i.classList.toggle('sel', n === sel); }); if (v[sel]) v[sel].scrollIntoView({ block: 'nearest' }); }
+    function open() { document.body.classList.add('cmd-open'); input.value = ''; filter(); setTimeout(function () { input.focus(); }, 30); }
+    function close() { document.body.classList.remove('cmd-open'); }
+    function filter() {
+      var q = input.value.trim().toLowerCase();
+      items.forEach(function (i) { i.hidden = q && i.getAttribute('data-label').toLowerCase().indexOf(q) === -1; });
+      if (shopLink) { shopLink.hidden = !q; if (q) { shopLink.href = shopLink.getAttribute('data-base') + encodeURIComponent(input.value.trim()); shopLink.querySelector('span').textContent = 'Rechercher « ' + input.value.trim() + ' » dans la boutique'; } }
+      sel = 0; mark();
+    }
+    document.querySelectorAll('[data-cmd-open]').forEach(function (b) { b.addEventListener('click', open); });
+    cmd.addEventListener('click', function (e) { if (e.target === cmd) close(); });
+    input.addEventListener('input', filter);
+    document.addEventListener('keydown', function (e) {
+      var typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '');
+      if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) { e.preventDefault(); document.body.classList.contains('cmd-open') ? close() : open(); return; }
+      if (!document.body.classList.contains('cmd-open')) return;
+      var v = visible().concat(shopLink && !shopLink.hidden ? [shopLink] : []);
+      if (e.key === 'Escape') close();
+      else if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(sel + 1, v.length - 1); v.forEach(function (i, n) { i.classList.toggle('sel', n === sel); }); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); v.forEach(function (i, n) { i.classList.toggle('sel', n === sel); }); }
+      else if (e.key === 'Enter' && v[sel]) { e.preventDefault(); location.href = v[sel].href; }
+    });
+  });
+
   document.addEventListener('DOMContentLoaded', function () {
     // Toasts Bootstrap
     if (window.bootstrap) {
@@ -104,4 +152,46 @@
     var chat = document.querySelector('.chat-body');
     if (chat) { chat.scrollTop = chat.scrollHeight; }
   });
+})();
+
+/* Présence : signal « je suis en ligne » envoyé chaque minute tant que la page est visible */
+(function () {
+  var meta = document.querySelector('meta[name="presence-url"]'), token = document.querySelector('meta[name="csrf-token"]');
+  if (!meta || !token) { return; }
+  function ping() {
+    if (document.visibilityState !== 'visible') { return; }
+    fetch(meta.content, { method: 'POST', headers: { 'X-CSRF-TOKEN': token.content, 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', keepalive: true }).catch(function () {});
+  }
+  ping();
+  setInterval(ping, 60000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { ping(); } });
+})();
+
+/* Comptes à rebours (promotions flash, affiches) : <span data-countdown="2026-12-31T23:59:00+00:00"><b></b></span>
+   et copie d'un code promo : <span data-copy="TABASKI26"> */
+(function () {
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function fmt(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    return (d > 0 ? d + 'j ' : '') + pad(h) + ':' + pad(m) + ':' + pad(x);
+  }
+  function tick() {
+    document.querySelectorAll('[data-countdown]').forEach(function (el) {
+      var end = Date.parse(el.getAttribute('data-countdown')); if (isNaN(end)) { return; }
+      var left = end - Date.now(), b = el.querySelector('b');
+      if (left <= 0) { el.classList.add('is-over'); if (b) { b.textContent = 'terminé'; } if (el.hasAttribute('data-countdown-hide')) { el.hidden = true; } return; }
+      if (b) { b.textContent = fmt(left); }
+      el.classList.toggle('is-urgent', left < 6 * 3600 * 1000);
+    });
+  }
+  if (document.querySelector('[data-countdown]')) { tick(); setInterval(tick, 1000); }
+
+  function copy(el) {
+    var code = el.getAttribute('data-copy'); if (!code) { return; }
+    var done = function () { var em = el.querySelector('em'); if (em) { em.textContent = 'copié ✓'; setTimeout(function () { em.textContent = 'copier'; }, 1800); } };
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(code).then(done, done); }
+    else { var t = document.createElement('textarea'); t.value = code; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e) {} t.remove(); done(); }
+  }
+  document.addEventListener('click', function (e) { var el = e.target.closest('[data-copy]'); if (el) { e.preventDefault(); e.stopPropagation(); copy(el); } });
+  document.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-copy]')) { e.preventDefault(); copy(e.target); } });
 })();

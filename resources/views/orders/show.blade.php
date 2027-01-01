@@ -58,6 +58,7 @@
             @endforeach
             @if($order->delivery_zone || $order->delivery_fee > 0)
                 <div class="d-flex justify-content-between px-3 pt-3 small text-muted"><span>Articles</span><span>{{ number_format($order->items_total, 0, ',', ' ') }} FCFA</span></div>
+                @if($order->discount_amount > 0)<div class="d-flex justify-content-between px-3 pt-1 small text-success"><span><i class="bi bi-ticket-perforated me-1"></i>Réduction{{ $order->coupon_code ? ' ('.$order->coupon_code.')' : '' }}</span><span>- {{ number_format($order->discount_amount, 0, ',', ' ') }} FCFA</span></div>@endif
                 <div class="d-flex justify-content-between px-3 pt-1 small text-muted"><span>Livraison{{ $order->delivery_zone ? ' — '.$order->delivery_zone : '' }}</span><span>{{ $order->formatted_delivery_fee }}</span></div>
             @endif
             <div class="d-flex justify-content-between p-3 fs-5"><b>Total</b><b class="text-accent">{{ $order->formatted_total }}</b></div>
@@ -116,12 +117,17 @@
     <div class="ui-card-body">
         @foreach($order->products as $p)
             @php $rv = $productReviews->get($p->id); @endphp
-            <form action="{{ route('reviews.product', $p) }}" method="POST" class="row g-2 align-items-center pb-3 mb-3 border-bottom">
+            <form action="{{ route('reviews.product', $p) }}" method="POST" enctype="multipart/form-data" class="row g-2 align-items-center pb-3 mb-3 border-bottom">
                 @csrf <input type="hidden" name="order_id" value="{{ $order->id }}">
                 <div class="col-md-3 d-flex align-items-center gap-2"><img class="thumb" src="{{ $p->thumb_url }}" alt=""><b class="small">{{ $p->name }}</b></div>
                 <div class="col-md-3"><x-star-input :id="'rp'.$p->id" :current="$rv ? $rv->rating : 0" /></div>
                 <div class="col-md-4"><input type="text" name="comment" value="{{ $rv ? $rv->comment : '' }}" class="form-control form-control-sm" placeholder="Votre commentaire (facultatif)" maxlength="1000"></div>
                 <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">{{ $rv ? 'Modifier' : 'Publier' }}</button></div>
+                <div class="col-12">
+                    <label class="small text-muted d-flex align-items-center gap-2 flex-wrap" for="ph{{ $p->id }}"><i class="bi bi-camera"></i>Ajouter des photos de votre achat <small>(3 maximum)</small></label>
+                    <input type="file" id="ph{{ $p->id }}" name="photos[]" accept="image/*" multiple class="form-control form-control-sm">
+                    @if($rv && $rv->photo_urls)<div class="d-flex gap-2 mt-2 flex-wrap">@foreach($rv->photo_urls as $u)<img src="{{ $u }}" alt="" style="width:54px;height:54px;object-fit:cover;border-radius:10px">@endforeach<small class="text-muted align-self-center">Envoyer de nouvelles photos remplace celles-ci.</small></div>@endif
+                </div>
             </form>
         @endforeach
 
@@ -132,6 +138,17 @@
                 <div class="col-md-3"><x-star-input :id="'rs'.$order->id" :current="$sellerReview ? $sellerReview->rating : 0" /></div>
                 <div class="col-md-4"><input type="text" name="comment" value="{{ $sellerReview ? $sellerReview->comment : '' }}" class="form-control form-control-sm" placeholder="Comment s'est passé l'achat ? (facultatif)" maxlength="1000"></div>
                 <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">{{ $sellerReview ? 'Modifier' : 'Publier' }}</button></div>
+            </form>
+        @endif
+
+        @if($order->livreur)
+            <hr class="my-3">
+            <form action="{{ route('reviews.livreur', $order) }}" method="POST" class="row g-2 align-items-center">
+                @csrf
+                <div class="col-md-3 d-flex align-items-center gap-2"><x-avatar :user="$order->livreur" size="sm" /><b class="small">Livreur : {{ $order->livreur->name }}</b></div>
+                <div class="col-md-3"><x-star-input :id="'rl'.$order->id" :current="$order->livreur_rating ?? 0" /></div>
+                <div class="col-md-4"><input type="text" name="comment" value="{{ $order->livreur_comment }}" class="form-control form-control-sm" placeholder="Livraison rapide, aimable… (facultatif)" maxlength="300"></div>
+                <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">{{ $order->livreur_rating ? 'Modifier' : 'Noter' }}</button></div>
             </form>
         @endif
     </div>
@@ -148,7 +165,7 @@
     var map = L.map('track-map').setView([14.7167, -17.4677], 13);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
     var truck = L.divIcon({ html: '<div style="font-size:30px;line-height:1">🛵</div>', className: '', iconSize: [34, 34], iconAnchor: [17, 17] });
-    var dest = null, cour = null, fitted = false, status = document.getElementById('track-status'), url = @json(route('orders.position', $order));
+    var dest = null, cour = null, fitted = false, status = document.getElementById('track-status'), url = {!! json_encode(route('orders.position', $order)) !!};
 
     function refresh() {
         fetch(url, { headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) {

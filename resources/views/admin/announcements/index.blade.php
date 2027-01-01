@@ -30,12 +30,12 @@
         <div class="ui-card rise">
             <div class="ui-card-head">Historique</div>
             @forelse($announcements as $a)
-                <div class="p-3 border-bottom">
-                    <div class="d-flex justify-content-between gap-2"><b>{{ $a->title }}</b>
+                <div class="ann-hist">
+                    <div class="ann-hist-top"><b>{{ $a->title }}</b>
                         <form action="{{ route('admin.announcements.destroy', $a) }}" method="POST" data-confirm="Supprimer cette annonce ?">@csrf @method('DELETE')
-                            <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash3"></i></button></form></div>
-                    <div class="small text-muted mb-1">{{ $a->created_at->format('d/m/Y H:i') }} · <span class="pill pill-role-client">{{ $a->audience_label }}</span></div>
-                    <div class="small" style="white-space:pre-line">{{ \Illuminate\Support\Str::limit($a->body, 220) }}</div>
+                            <button class="btn btn-sm btn-outline-danger" aria-label="Supprimer l'annonce"><i class="bi bi-trash3"></i></button></form></div>
+                    <div class="ann-hist-meta"><span><i class="bi bi-clock me-1"></i>{{ $a->created_at->format('d/m/Y H:i') }}</span><span class="pill pill-role-client">{{ $a->audience_label }}</span></div>
+                    <div class="ann-hist-body">{{ \Illuminate\Support\Str::limit($a->body, 220) }}</div>
                 </div>
             @empty
                 <x-empty-state icon="megaphone" title="Aucune annonce envoyée" />

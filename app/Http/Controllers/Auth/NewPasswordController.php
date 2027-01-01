@@ -56,9 +56,14 @@ class NewPasswordController extends Controller
         // If the password was successfully reset, we will redirect the user back to
         // the application's home authenticated view. If there is an error we can
         // redirect them back to where they came from with their error message.
-        return $status == Password::PASSWORD_RESET
-                    ? redirect()->route('login')->with('status', __($status))
-                    : back()->withInput($request->only('email'))
-                        ->withErrors(['email' => __($status)]);
+        if ($status == Password::PASSWORD_RESET) {
+            // Chaque compte revient sur la page de connexion de SON espace (vendeur, livreur, admin ou client)
+            $role = User::where('email', $request->email)->value('role');
+            $url  = in_array($role, \App\Support\AuthTheme::PRO, true) ? \App\Support\Portal::url($role) : route('login');
+
+            return redirect($url)->with('status', __($status));
+        }
+
+        return back()->withInput($request->only('email'))->withErrors(['email' => __($status)]);
     }
 }

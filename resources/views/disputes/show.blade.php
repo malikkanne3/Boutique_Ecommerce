@@ -56,13 +56,15 @@
         @else
             @if($role === 'client')
                 <div class="ui-card rise"><div class="ui-card-body d-grid gap-2">
-                    <form action="{{ route('disputes.close', $dispute) }}" method="POST" data-confirm="Confirmer que le problème est réglé ?">@csrf<button class="btn btn-primary w-100"><i class="bi bi-check2-circle me-1"></i>Le problème est résolu</button></form>
+                    @if($dispute->refund_decision !== 'accepted')
+                        <form action="{{ route('disputes.close', $dispute) }}" method="POST" data-confirm="Confirmer que le problème est réglé ?">@csrf<button class="btn btn-primary w-100"><i class="bi bi-check2-circle me-1"></i>Le problème est résolu</button></form>
+                    @endif
                     @if(in_array($dispute->status, ['open', 'seller_replied']))
                         <form action="{{ route('disputes.escalate', $dispute) }}" method="POST" data-confirm="Transmettre ce litige à l'administration pour arbitrage ?">@csrf<button class="btn btn-outline-danger w-100"><i class="bi bi-shield-exclamation me-1"></i>Demander l'arbitrage de l'admin</button></form>
                     @endif
-                    <small class="text-muted">Si le vendeur ne vous répond pas ou que sa réponse ne vous convient pas, demandez l'arbitrage.</small>
+                    <small class="text-muted">Si le vendeur ne vous répond pas, refuse sans raison valable ou que sa réponse ne vous convient pas, demandez l'arbitrage.</small>
                 </div></div>
-            @elseif($role === 'admin')
+            @elseif($role === 'admin' && in_array($dispute->status, ['open', 'seller_replied', 'escalated'], true))
                 <form action="{{ route('disputes.decide', $dispute) }}" method="POST" class="ui-card rise" data-confirm="Enregistrer cette décision ? Elle clôturera le litige.">@csrf
                     <div class="ui-card-head">Décision de l'administration</div>
                     <div class="ui-card-body">

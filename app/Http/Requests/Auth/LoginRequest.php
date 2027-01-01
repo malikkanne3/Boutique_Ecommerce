@@ -46,7 +46,7 @@ class LoginRequest extends FormRequest
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
-                'email' => trans('auth.failed'),
+                'email' => $this->attributes->get('login_hint') ?? request()->attributes->get('login_hint') ?? trans('auth.failed'),
             ]);
         }
 
@@ -72,7 +72,7 @@ class LoginRequest extends FormRequest
             'email' => trans('auth.throttle', [
                 'seconds' => $seconds,
                 'minutes' => ceil($seconds / 60),
-            ]),
+            ]) . ' Mot de passe oublié ? Utilisez le lien sous le formulaire.',
         ]);
     }
 

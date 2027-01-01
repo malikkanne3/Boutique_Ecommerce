@@ -13,9 +13,7 @@
             <div class="d-flex flex-wrap align-items-center gap-2 small">
                 @if($seller->seller_rating_count > 0)<x-stars :value="$seller->seller_rating_avg" :count="$seller->seller_rating_count" />@else<span class="text-muted">Pas encore d'avis</span>@endif
                 <span class="text-muted">· {{ $stats['products'] }} produit(s) · {{ $stats['delivered'] }} commande(s) livrée(s)</span>
-                @if($seller->on_vacation)<span class="pill pill-warn"><i class="bi bi-umbrella"></i> En vacances</span>
-                @elseif($open === true)<span class="pill pill-ok"><i class="bi bi-door-open"></i> Ouvert maintenant</span>
-                @elseif($open === false)<span class="pill pill-off"><i class="bi bi-door-closed"></i> Fermé actuellement</span>@endif
+                <x-shop-status :seller="$seller" size="lg" detail />
             </div>
         </div>
         <div class="pb-1">
@@ -55,6 +53,18 @@
                 </div>
                 <div class="input-group input-group-sm"><input type="text" id="shop-url" class="form-control" value="{{ $url }}" readonly><button type="button" class="btn btn-soft" data-copy="#shop-url">Copier</button></div>
             </div>
+
+            @if($seller->has_shop_location)
+                <div class="card-ui p-4 mb-3 rise">
+                    <h6 class="fw-bold mb-2"><i class="bi bi-geo-alt-fill text-accent me-2"></i>Où nous trouver</h6>
+                    @if($seller->shop_location)<p class="mb-2" style="overflow-wrap:anywhere">{{ $seller->shop_location }}</p>@endif
+                    @if($seller->shop_lat !== null && $seller->shop_lng !== null)
+                        <iframe class="shop-map" title="Carte : {{ $seller->display_name }}" loading="lazy" referrerpolicy="no-referrer"
+                                src="https://www.openstreetmap.org/export/embed.html?bbox={{ (float) $seller->shop_lng - 0.004 }}%2C{{ (float) $seller->shop_lat - 0.003 }}%2C{{ (float) $seller->shop_lng + 0.004 }}%2C{{ (float) $seller->shop_lat + 0.003 }}&layer=mapnik&marker={{ (float) $seller->shop_lat }}%2C{{ (float) $seller->shop_lng }}"></iframe>
+                    @endif
+                    @if($seller->shop_map_url)<a href="{{ $seller->shop_map_url }}" target="_blank" rel="noopener" class="btn btn-soft btn-sm w-100 mt-2"><i class="bi bi-signpost-2 me-1"></i>Voir sur la carte / itinéraire</a>@endif
+                </div>
+            @endif
 
             @if($seller->has_hours)
                 <div class="card-ui p-4 mb-3 rise">

@@ -21,8 +21,11 @@ class HomeController extends Controller
             ->withCount(['products' => fn ($q) => $q->where('is_active', true)->where('is_blocked', false)])
             ->take(6)->get();
 
+        $promos = Product::active()->available()->with(['category', 'seller', 'variants'])->latest()->take(60)->get()
+            ->filter(fn ($p) => $p->is_on_sale)->take(4);
+
         $recent = RecentlyViewed::products(null, 6);
 
-        return view('home', compact('categories', 'featured', 'newProducts', 'shops', 'recent'));
+        return view('home', compact('categories', 'featured', 'newProducts', 'shops', 'recent', 'promos'));
     }
 }

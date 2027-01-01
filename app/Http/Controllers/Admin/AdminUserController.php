@@ -214,6 +214,27 @@ class AdminUserController extends Controller
         if ($user->status !== 'pending') {
             return back()->with('error', 'Ce compte n\'est pas en attente de validation.');
         }
+
+        // Livreur proposé par un vendeur : validation, mot de passe provisoire et lien de connexion
+        if ($user->role === 'livreur') {
+            $plain = Str::random(10);
+            $user->update(['status' => 'active', 'password' => $plain, 'must_change_password' => true]);
+            Activity::log('user.approve', "Livreur validé : {$user->name} ({$user->email})", $user);
+
+            $link = Portal::url('livreur');
+            Notifier::mail($user->email, $user->name, '✅ Votre compte livreur est validé — vos identifiants',
+                '<h2>Bienvenue ' . e($user->name) . ' !</h2><p>Votre compte <strong>livreur</strong> E-Shop SN a été validé par l\'administration. Vous pouvez recevoir des missions de <strong>toutes les boutiques</strong> de la plateforme.</p>'
+                . \App\Support\MailTemplate::note('<b>E-mail :</b> ' . e($user->email) . '<br><b>Mot de passe provisoire :</b> <span style="font-family:\'Courier New\',monospace;font-size:17px;font-weight:800;letter-spacing:1px">' . e($plain) . '</span>', 'info')
+                . \App\Support\MailTemplate::button($link, 'Me connecter', '#ea580c')
+                . '<p style="font-size:13px;color:#666">Vous choisirez votre propre mot de passe dès la première connexion. Gardez ce lien pour vous.</p>');
+
+            if ($user->created_by) {
+                Notifier::notify($user->created_by, '✅ Livreur validé', "{$user->name} est validé : vous pouvez lui assigner des commandes.", 'check-circle', 'success', Portal::path('vendeur', 'livreurs'), auth()->id());
+            }
+
+            return back()->with('success', "Le livreur {$user->name} est validé. Ses identifiants lui ont été envoyés par e-mail.");
+        }
+
         $user->update(['status' => 'active']);
         Activity::log('user.approve', "Boutique validée : {$user->name} ({$user->email})", $user);
 
@@ -232,6 +253,13 @@ class AdminUserController extends Controller
         }
         $user->update(['status' => 'rejected']);
         Activity::log('user.reject', "Demande refusée : {$user->name} ({$user->email})", $user);
+
+        if ($user->role === 'livreur') {
+            if ($user->created_by) {
+                Notifier::notify($user->created_by, '❌ Livreur refusé', "La demande pour le livreur {$user->name} n'a pas été acceptée.", 'x-circle', 'danger', Portal::path('vendeur', 'livreurs'), auth()->id());
+            }
+            return back()->with('success', 'Demande refusée. Le vendeur en est informé.');
+        }
 
         Notifier::mail($user->email, $user->name, 'Votre demande de boutique',
             '<h2>Bonjour ' . e($user->name) . '</h2><p>Après examen, votre demande d\'ouverture de boutique n\'a malheureusement pas pu être acceptée pour le moment.</p><p>Vous pouvez contacter l\'administration pour plus d\'informations.</p>');

@@ -32,7 +32,7 @@ class DisputeController extends Controller
 
     private function window(): int
     {
-        return (int) config('shop.dispute_days', 14);
+        return (int) config('shop.dispute_days', 7);
     }
 
     /** Prévient l'autre partie ; sans vendeur (boutique officielle), ce sont les admins. */
@@ -215,18 +215,24 @@ class DisputeController extends Controller
         if (! $dispute->is_open) {
             return back();
         }
+        if ($dispute->refund_decision === 'accepted') {
+            return back()->with('error', 'Un remboursement est en cours : c\'est l\'administration qui clôturera le litige après votre confirmation de réception.');
+        }
         $dispute->update(['status' => 'resolved', 'resolution' => 'agreement', 'resolved_at' => now()]);
         $this->notifySellerSide($dispute, '✅ Litige résolu', 'Le client a indiqué que le problème est réglé (' . $dispute->order->order_number . ').');
 
         return back()->with('success', 'Litige clôturé. Merci !');
     }
 
-    /** Décision de l'administrateur. */
+    /** Décision de l'administrateur (arbitrage). */
     public function decide(Dispute $dispute)
     {
         abort_unless($this->role($dispute) === 'admin', 403);
         if (! $dispute->is_open) {
             return back()->with('error', 'Ce litige est déjà clôturé.');
+        }
+        if (! in_array($dispute->status, ['open', 'seller_replied', 'escalated'], true)) {
+            return back()->with('error', 'Un remboursement est déjà en cours : suivez les étapes (preuve, confirmation du client, clôture).');
         }
 
         $data = request()->validate([
@@ -234,14 +240,29 @@ class DisputeController extends Controller
             'admin_decision' => 'required|string|min:5|max:2000',
         ]);
 
-        $dispute->update($data + ['status' => 'resolved', 'resolved_at' => now()]);
-        if ($data['resolution'] === 'refund' && ! $dispute->refund_status) {
-            $dispute->update(['refund_amount' => $dispute->order->total_amount - (int) $dispute->order->delivery_fee, 'refund_status' => 'pending']);
+        $label = Dispute::RESOLUTIONS[$data['resolution']];
+        $link  = '/litiges/' . $dispute->id;
+
+        if ($data['resolution'] === 'refund') {
+            // Le vendeur doit rembourser et en fournir la preuve ; le client confirme ; l'administration clôture ensuite.
+            $amount = max(0, (float) $dispute->order->total_amount - (int) $dispute->order->delivery_fee);
+            $dispute->update([
+                'admin_decision' => $data['admin_decision'], 'resolution' => 'refund', 'refund_decision' => 'accepted',
+                'refund_amount' => $dispute->refund_amount ?: $amount, 'refund_status' => 'pending', 'status' => 'refund_pending',
+            ]);
+            $this->say($dispute, "⚖️ Décision de l'administration : remboursement de {$dispute->formatted_refund}.\n" . $data['admin_decision']);
+            Notifier::notify($dispute->user_id, '⚖️ Remboursement décidé', "{$dispute->formatted_refund} vous seront remboursés (commande {$dispute->order->order_number}).", 'shield-check', 'success', $link, auth()->id());
+            if ($dispute->seller_id) {
+                Notifier::notify($dispute->seller_id, '⚖️ Remboursement à effectuer', "L'administration a décidé de rembourser le client ({$dispute->order->order_number}). Envoyez l'argent puis joignez la preuve.", 'cash-coin', 'warning', $link, auth()->id());
+            }
+            Activity::log('dispute.decide', "Litige {$dispute->order->order_number} tranché : {$label}", $dispute);
+
+            return back()->with('success', 'Décision enregistrée : le vendeur doit maintenant rembourser et fournir la preuve.');
         }
 
-        $label = Dispute::RESOLUTIONS[$data['resolution']];
+        $dispute->update($data + ['status' => 'resolved', 'resolved_at' => now()]);
+        $this->say($dispute, "⚖️ Décision de l'administration : {$label}.\n" . $data['admin_decision']);
         Activity::log('dispute.decide', "Litige {$dispute->order->order_number} tranché : {$label}", $dispute);
-        $link = '/litiges/' . $dispute->id;
         Notifier::notify($dispute->user_id, '⚖️ Décision sur votre litige', $label, 'shield-check', 'success', $link, auth()->id());
         if ($dispute->seller_id) {
             Notifier::notify($dispute->seller_id, '⚖️ Décision de l\'administration', $label, 'shield-check', 'success', $link, auth()->id());
@@ -254,11 +275,19 @@ class DisputeController extends Controller
 
     /* =====================  RETOURS & REMBOURSEMENTS  ===================== */
 
-    /** Vendeur concerné (ou admin, y compris pour la boutique officielle). */
+    /** Vendeur concerné, ou admin pour les retours (suivi). */
     private function sellerSide(Dispute $d): string
     {
         $role = $this->role($d);
         abort_unless(in_array($role, ['seller', 'admin'], true), 403);
+        return $role;
+    }
+
+    /** Décision et remboursement : le vendeur concerné ; l'admin seulement pour la boutique officielle (sans vendeur). */
+    private function refundActor(Dispute $d): string
+    {
+        $role = $this->role($d);
+        abort_unless($role === 'seller' || ($role === 'admin' && ! $d->seller_id), 403, 'Seul le vendeur concerné peut accepter ou refuser un remboursement et l\'effectuer.');
         return $role;
     }
 
@@ -301,61 +330,196 @@ class DisputeController extends Controller
         return back()->with('success', 'Retour confirmé.');
     }
 
-    /** Le vendeur (ou l'admin) accepte de rembourser le client. */
+    /** Décision du vendeur sur le remboursement : accepter (montant) ou refuser (motif obligatoire). */
     public function approveRefund(Dispute $dispute)
     {
-        $role = $this->sellerSide($dispute);
+        $role = $this->refundActor($dispute);
         if (! $dispute->is_open) {
             return back()->with('error', 'Ce litige est déjà clôturé.');
+        }
+        if ($dispute->refund_decision) {
+            return back()->with('error', 'Une décision a déjà été prise sur le remboursement.');
         }
         if ($role === 'seller' && $dispute->status === 'escalated') {
             return back()->with('error', 'Ce litige est en arbitrage : seule l\'administration peut le trancher.');
         }
+        if ($dispute->return_status === 'awaiting' || ($dispute->request_type === 'return_refund' && $dispute->return_status !== 'received')) {
+            return back()->with('error', 'Confirmez d\'abord avoir reçu le produit retourné, puis décidez du remboursement.');
+        }
 
         $order = $dispute->order;
         $max   = max(0, (float) $order->total_amount - (int) $order->delivery_fee);
-        $data  = request()->validate(['amount' => 'required|numeric|min:1|max:' . $max]);
+        $data  = request()->validate([
+            'decision' => 'required|in:accept,refuse',
+            'amount'   => 'required_if:decision,accept|nullable|numeric|min:1|max:' . $max,
+            'reason'   => 'required_if:decision,refuse|nullable|string|min:10|max:1000',
+        ], [
+            'reason.required_if' => 'Indiquez le motif du refus (au moins 10 caractères) : il sera communiqué au client.',
+            'reason.min'         => 'Le motif du refus doit contenir au moins 10 caractères.',
+        ]);
+        $link = '/litiges/' . $dispute->id;
+
+        if ($data['decision'] === 'refuse') {
+            $dispute->update(['refund_decision' => 'refused', 'refund_refusal_reason' => trim($data['reason']), 'status' => 'seller_replied']);
+            $this->say($dispute, "❌ Remboursement refusé.\nMotif : " . trim($data['reason']));
+            Notifier::notify($dispute->user_id, '❌ Remboursement refusé', 'Motif : ' . mb_strimwidth(trim($data['reason']), 0, 100, '…'), 'x-circle', 'danger', $link, auth()->id());
+            Notifier::mail($dispute->client->email, $dispute->client->name, 'Remboursement refusé — ' . $order->order_number,
+                '<h2>Votre demande de remboursement a été refusée</h2><p>Commande <strong>' . e($order->order_number) . '</strong>.</p>'
+                . \App\Support\MailTemplate::note('<b>Motif du vendeur :</b><br>' . nl2br(e(trim($data['reason']))), 'warn')
+                . '<p>Si vous n\'êtes pas d\'accord, vous pouvez demander l\'arbitrage de l\'administration depuis la page du litige.</p>'
+                . \App\Support\MailTemplate::button(url($link), 'Voir mon litige'));
+            $this->notifyAdmins($dispute, 'ℹ️ Remboursement refusé par le vendeur', 'Commande ' . $order->order_number);
+
+            return back()->with('success', 'Refus enregistré : le client en est informé avec votre motif.');
+        }
 
         $dispute->update([
-            'resolution'    => 'refund',
-            'status'        => 'resolved',
-            'resolved_at'   => now(),
-            'refund_amount' => $data['amount'],
-            'refund_status' => 'pending',
+            'refund_decision' => 'accepted', 'resolution' => 'refund', 'refund_amount' => $data['amount'], 'refund_status' => 'pending', 'status' => 'refund_pending',
         ]);
         $amount = number_format((float) $data['amount'], 0, ',', ' ') . ' FCFA';
-        $this->say($dispute, "💸 Remboursement accepté : {$amount}. Il vous sera envoyé par Wave / Orange Money ; vous serez prévenu(e) dès qu'il sera effectué.");
-        Notifier::notify($dispute->user_id, '💸 Remboursement accepté', "{$amount} vous seront remboursés (commande {$order->order_number}).", 'cash-coin', 'success', '/litiges/' . $dispute->id, auth()->id());
+        $this->say($dispute, "💸 Remboursement accepté : {$amount}. Il vous sera envoyé par Wave / Orange Money ; la preuve du paiement sera publiée ici.");
+        Notifier::notify($dispute->user_id, '💸 Remboursement accepté', "{$amount} vous seront remboursés (commande {$order->order_number}).", 'cash-coin', 'success', $link, auth()->id());
         Notifier::mail($dispute->client->email, $dispute->client->name, 'Remboursement accepté — ' . $order->order_number,
-            '<h2>Votre remboursement est accepté</h2><p>Montant : <strong>' . e($amount) . '</strong> (commande ' . e($order->order_number) . ').</p><p>Il vous sera envoyé par Wave ou Orange Money. Vous recevrez une confirmation dès que ce sera fait.</p>');
+            '<h2>Votre remboursement est accepté</h2><p>Montant : <strong>' . e($amount) . '</strong> (commande ' . e($order->order_number) . ').</p><p>Il vous sera envoyé par Wave ou Orange Money. Le vendeur publiera la preuve du paiement dans la discussion du litige.</p>'
+            . \App\Support\MailTemplate::button(url($link), 'Suivre mon remboursement'));
 
-        return back()->with('success', 'Remboursement accepté. Marquez-le « effectué » une fois l\'argent renvoyé au client.');
+        return back()->with('success', 'Remboursement accepté. Envoyez l\'argent au client puis publiez la preuve (référence ou photo).');
     }
 
-    /** Le remboursement a été envoyé au client (Wave / Orange Money / espèces). */
+    /** Remboursement envoyé : la preuve (référence de transaction et/ou photo) est obligatoire et publiée dans la discussion. */
     public function markRefunded(Dispute $dispute)
     {
-        $role = $this->sellerSide($dispute);
+        $role = $this->refundActor($dispute);
         if ($dispute->refund_status !== 'pending') {
             return back()->with('error', 'Aucun remboursement en attente.');
         }
-        if ($dispute->return_status === 'awaiting') {
-            return back()->with('error', 'Attendez la réception du produit retourné avant de rembourser.');
+        $data = request()->validate([
+            'refund_note' => 'nullable|string|max:255',
+            'proof'       => 'nullable|file|max:10240|mimes:jpg,jpeg,png,webp,pdf',
+        ], ['proof.mimes' => 'La preuve doit être une photo (JPG, PNG, WEBP) ou un PDF.', 'proof.max' => 'La preuve est trop volumineuse (10 Mo maximum).']);
+        $reference = trim((string) ($data['refund_note'] ?? ''));
+        if ($reference === '' && ! request()->hasFile('proof')) {
+            return back()->withInput()->with('error', 'Preuve obligatoire : indiquez la référence de la transaction (Wave / Orange Money) ou joignez une photo / capture du paiement.');
         }
-        $data = request()->validate(['refund_note' => 'nullable|string|max:255']);
 
-        $dispute->update(['refund_status' => 'done', 'refunded_at' => now(), 'refund_note' => $data['refund_note'] ?? null]);
-        $dispute->order->update(['payment_status' => 'refunded']);
+        $msg = ['dispute_id' => $dispute->id, 'user_id' => auth()->id(), 'type' => 'text'];
+        $proofPath = $proofName = null;
+        if (request()->hasFile('proof')) {
+            $file = request()->file('proof');
+            $mime = (string) $file->getMimeType();
+            $proofPath = $file->store('chat', 'local');
+            $proofName = \Illuminate\Support\Str::limit(basename($file->getClientOriginalName()), 150, '');
+            $msg += ['attachment_path' => $proofPath, 'attachment_name' => $proofName, 'attachment_mime' => $mime, 'attachment_size' => $file->getSize()];
+            $msg['type'] = str_starts_with($mime, 'image/') ? 'image' : 'file';
+        }
 
         $amount = $dispute->formatted_refund;
-        $this->say($dispute, "✅ Remboursement de {$amount} effectué." . (! empty($data['refund_note']) ? "\nRéférence : " . $data['refund_note'] : ''));
-        Notifier::notify($dispute->user_id, '✅ Remboursement effectué', "{$amount} vous ont été renvoyés (commande {$dispute->order->order_number}).", 'cash-coin', 'success', '/litiges/' . $dispute->id, auth()->id());
-        Notifier::mail($dispute->client->email, $dispute->client->name, 'Remboursement effectué — ' . $dispute->order->order_number,
-            '<h2>Vous avez été remboursé(e)</h2><p>Montant : <strong>' . e($amount) . '</strong> (commande ' . e($dispute->order->order_number) . ').</p>' . (! empty($data['refund_note']) ? '<p>Référence : ' . e($data['refund_note']) . '</p>' : ''));
+        $dispute->update([
+            'refund_status' => 'done', 'refunded_at' => now(), 'refund_note' => $reference ?: null, 'status' => 'refund_sent',
+            'refund_proof_path' => $proofPath, 'refund_proof_name' => $proofName,
+        ]);
+        $dispute->order->update(['payment_status' => 'refunded']);
+
+        // La réponse (avec la preuve) est publiée dans la discussion du litige
+        $msg['body'] = "✅ Remboursement de {$amount} effectué." . ($reference !== '' ? "\nRéférence : {$reference}" : '') . ($proofPath ? "\nPreuve de paiement jointe ci-dessous." : '');
+        DisputeMessage::create($msg);
+
+        $link = '/litiges/' . $dispute->id;
+        Notifier::notify($dispute->user_id, '✅ Remboursement envoyé', "{$amount} vous ont été envoyés (commande {$dispute->order->order_number}). L'administration vous demandera de confirmer la réception.", 'cash-coin', 'success', $link, auth()->id());
+        Notifier::mail($dispute->client->email, $dispute->client->name, 'Remboursement envoyé — ' . $dispute->order->order_number,
+            '<h2>Votre remboursement a été envoyé</h2><p>Montant : <strong>' . e($amount) . '</strong> (commande ' . e($dispute->order->order_number) . ').</p>'
+            . ($reference !== '' ? '<p>Référence : <strong>' . e($reference) . '</strong></p>' : '')
+            . '<p>L\'administration va vous demander de confirmer que vous avez bien reçu l\'argent.</p>'
+            . \App\Support\MailTemplate::button(url($link), 'Voir ma preuve de remboursement'));
+        $this->notifyAdmins($dispute, '💸 Remboursement envoyé — à faire confirmer', 'Demandez au client de confirmer la réception (commande ' . $dispute->order->order_number . ').');
         if ($role === 'admin') {
             Activity::log('dispute.refund', "Remboursement de {$amount} marqué effectué (commande {$dispute->order->order_number})", $dispute);
         }
 
-        return back()->with('success', 'Remboursement marqué comme effectué. Le client a été prévenu.');
+        return back()->with('success', 'Preuve publiée dans la discussion. L\'administration va demander au client de confirmer la réception.');
+    }
+
+    /** ADMIN : demande au client de confirmer qu'il a bien reçu l'argent. */
+    public function requestClientConfirm(Dispute $dispute)
+    {
+        abort_unless($this->role($dispute) === 'admin', 403);
+        if ($dispute->refund_status !== 'done' || ! in_array($dispute->status, ['refund_sent', 'awaiting_client'], true)) {
+            return back()->with('error', 'Le remboursement doit d\'abord être envoyé (avec sa preuve) par le vendeur.');
+        }
+        $dispute->update(['status' => 'awaiting_client', 'client_confirm_status' => 'requested', 'client_confirm_requested_at' => now()]);
+
+        $this->say($dispute, "🔔 L'administration vous demande de confirmer que vous avez bien reçu votre remboursement de {$dispute->formatted_refund}. Utilisez les boutons « Oui, j'ai reçu » / « Non, pas encore » sur cette page.");
+        $link = '/litiges/' . $dispute->id;
+        Notifier::notify($dispute->user_id, '🔔 Confirmez votre remboursement', "Avez-vous bien reçu {$dispute->formatted_refund} ? Merci de le confirmer (commande {$dispute->order->order_number}).", 'cash-coin', 'warning', $link, auth()->id());
+        Notifier::mail($dispute->client->email, $dispute->client->name, 'Confirmez la réception de votre remboursement — ' . $dispute->order->order_number,
+            '<h2>Avez-vous bien reçu votre remboursement ?</h2><p>Le vendeur indique vous avoir envoyé <strong>' . e($dispute->formatted_refund) . '</strong> (commande ' . e($dispute->order->order_number) . ').</p>'
+            . '<p>Merci de confirmer la réception depuis la page de votre litige : cela permet à l\'administration de le clôturer.</p>'
+            . \App\Support\MailTemplate::button(url($link), 'Confirmer la réception'));
+        if ($dispute->seller_id) {
+            Notifier::notify($dispute->seller_id, '🔔 Confirmation demandée au client', 'Commande ' . $dispute->order->order_number, 'hourglass-split', 'info', $link, auth()->id());
+        }
+
+        return back()->with('success', 'Demande de confirmation envoyée au client.');
+    }
+
+    /** CLIENT : confirme (ou non) la réception du remboursement. */
+    public function clientConfirm(Dispute $dispute)
+    {
+        abort_unless($this->role($dispute) === 'client', 403);
+        if ($dispute->status !== 'awaiting_client') {
+            return back()->with('error', 'Aucune confirmation n\'est attendue pour ce litige.');
+        }
+        $data = request()->validate(['received' => 'required|in:yes,no', 'note' => 'nullable|string|max:500']);
+        $link = '/litiges/' . $dispute->id;
+        $num  = $dispute->order->order_number;
+
+        if ($data['received'] === 'yes') {
+            $dispute->update(['status' => 'client_confirmed', 'client_confirm_status' => 'confirmed', 'client_confirmed_at' => now()]);
+            $this->say($dispute, "✅ J'ai bien reçu mon remboursement de {$dispute->formatted_refund}. Merci !");
+            $this->notifyAdmins($dispute, '✅ Réception confirmée par le client', "Vous pouvez clôturer le litige (commande {$num}).");
+            if ($dispute->seller_id) {
+                Notifier::notify($dispute->seller_id, '✅ Le client a confirmé le remboursement', "Commande {$num}", 'check-circle', 'success', $link, auth()->id());
+            }
+
+            return back()->with('success', 'Merci ! Votre confirmation est transmise à l\'administration, qui clôturera le litige.');
+        }
+
+        $note = trim((string) ($data['note'] ?? ''));
+        $dispute->update(['status' => 'refund_sent', 'client_confirm_status' => 'not_received']);
+        $this->say($dispute, "⚠️ Je n'ai pas encore reçu mon remboursement de {$dispute->formatted_refund}." . ($note !== '' ? "\n" . $note : ''));
+        $this->notifyAdmins($dispute, '⚠️ Remboursement non reçu', "Le client dit ne pas avoir reçu l'argent (commande {$num}).");
+        if ($dispute->seller_id) {
+            Notifier::notify($dispute->seller_id, '⚠️ Le client n\'a pas reçu le remboursement', "Vérifiez le paiement (commande {$num}).", 'exclamation-triangle', 'danger', $link, auth()->id());
+        }
+
+        return back()->with('success', 'Signalé : l\'administration et le vendeur vont vérifier le paiement.');
+    }
+
+    /** ADMIN : clôture finale, uniquement après la confirmation du client. */
+    public function adminClose(Dispute $dispute)
+    {
+        abort_unless($this->role($dispute) === 'admin', 403);
+        if ($dispute->status !== 'client_confirmed') {
+            return back()->with('error', 'Le litige ne peut être clôturé qu\'après la confirmation de réception par le client.');
+        }
+        $data = request()->validate(['note' => 'nullable|string|max:1000']);
+        $note = trim((string) ($data['note'] ?? ''));
+
+        $dispute->update([
+            'status' => 'resolved', 'resolution' => 'refund', 'resolved_at' => now(),
+            'admin_decision' => $dispute->admin_decision ?: ($note !== '' ? $note : 'Remboursement effectué et confirmé par le client.'),
+        ]);
+        $this->say($dispute, '🔒 Litige clôturé par l\'administration.' . ($note !== '' ? "\n" . $note : ' Merci à tous les deux.'));
+        Activity::log('dispute.close', "Litige {$dispute->order->order_number} clôturé après remboursement confirmé", $dispute);
+
+        $link = '/litiges/' . $dispute->id;
+        Notifier::notify($dispute->user_id, '🔒 Litige clôturé', 'Remboursement confirmé : votre litige est clôturé.', 'check-circle', 'success', $link, auth()->id());
+        if ($dispute->seller_id) {
+            Notifier::notify($dispute->seller_id, '🔒 Litige clôturé', 'Commande ' . $dispute->order->order_number, 'check-circle', 'success', $link, auth()->id());
+        }
+        Notifier::mail($dispute->client->email, $dispute->client->name, 'Litige clôturé — ' . $dispute->order->order_number,
+            '<h2>Votre litige est clôturé</h2><p>Votre remboursement de <strong>' . e((string) $dispute->formatted_refund) . '</strong> a été confirmé. Merci pour votre confiance.</p>');
+
+        return back()->with('success', 'Litige clôturé.');
     }
 }

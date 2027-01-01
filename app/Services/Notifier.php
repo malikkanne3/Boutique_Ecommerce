@@ -76,7 +76,7 @@ class Notifier
         }
         try {
             $body = \App\Support\MailTemplate::render($subject, $html, $opts);
-            return BrevoMail::send($email, $name ?: $email, $subject, $body);
+            return BrevoMail::send($email, $name ?: $email, $subject, $body, $opts['embeds'] ?? [], $opts['attachments'] ?? []);
         } catch (\Throwable $e) {
             report($e);
             return false;

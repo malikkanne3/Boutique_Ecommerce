@@ -32,7 +32,7 @@ class User extends Authenticatable
         'status', 'created_by', 'must_change_password',
         'avatar', 'shop_logo', 'address_lat', 'address_lng',
         'is_available', 'last_lat', 'last_lng', 'last_seen_at',
-        'shop_banner', 'shop_description', 'shop_hours', 'vacation_mode', 'vacation_until', 'vacation_message',
+        'shop_banner', 'shop_description', 'shop_hours', 'vacation_mode', 'vacation_until', 'vacation_message', 'shop_override', 'shop_location', 'shop_lat', 'shop_lng', 'city',
     ];
     protected $hidden = ['password', 'remember_token'];
 
@@ -46,6 +46,7 @@ class User extends Authenticatable
             'vacation_mode'        => 'boolean',
             'vacation_until'       => 'date',
             'last_seen_at'         => 'datetime',
+            'last_active_at'       => 'datetime',
             'shop_hours'           => 'array',
             'is_verified'          => 'boolean',
             'verified_at'          => 'datetime',
@@ -172,9 +173,15 @@ class User extends Authenticatable
         return ! empty($this->shop_hours);
     }
 
-    /** Boutique ouverte maintenant ? (null = horaires non renseignés). */
+    /** Boutique ouverte maintenant ? (null = horaires non renseignés). Le choix manuel du vendeur prime sur les horaires. */
     public function isOpenNow(): ?bool
     {
+        if ($this->on_vacation || $this->shop_override === 'closed') {
+            return false;
+        }
+        if ($this->shop_override === 'open') {
+            return true;
+        }
         if (! $this->has_hours) {
             return null;
         }
@@ -184,6 +191,112 @@ class User extends Authenticatable
         }
         $t = now()->format('H:i');
         return $t >= $h['open'] && $t <= $h['close'];
+    }
+
+    /** Note moyenne donnée par les clients à ce livreur : ['avg' => 4.6|null, 'count' => 12]. */
+    public function getLivreurRatingAttribute(): array
+    {
+        if (! $this->isLivreur()) {
+            return ['avg' => null, 'count' => 0];
+        }
+        $row = \App\Models\Order::where('livreur_id', $this->id)->whereNotNull('livreur_rating')
+            ->selectRaw('AVG(livreur_rating) as a, COUNT(*) as c')->first();
+
+        return ['avg' => $row && $row->c ? round((float) $row->a, 1) : null, 'count' => (int) ($row->c ?? 0)];
+    }
+
+    /** La boutique a une localisation (texte et/ou position exacte). */
+    public function getHasShopLocationAttribute(): bool
+    {
+        return $this->isVendeur() && (filled($this->shop_location) || ($this->shop_lat !== null && $this->shop_lng !== null));
+    }
+
+    /** Lien « Voir sur la carte » : position exacte si connue, sinon recherche du texte saisi. */
+    public function getShopMapUrlAttribute(): ?string
+    {
+        if ($this->shop_lat !== null && $this->shop_lng !== null) {
+            return 'https://www.google.com/maps?q=' . (float) $this->shop_lat . ',' . (float) $this->shop_lng;
+        }
+
+        return filled($this->shop_location) ? 'https://www.google.com/maps/search/?api=1&query=' . urlencode((string) $this->shop_location) : null;
+    }
+
+    /** Le vendeur a fermé sa boutique lui-même (bouton « Fermer maintenant ») : plus de commande possible. */
+    public function getIsShopClosedByOwnerAttribute(): bool
+    {
+        return $this->isVendeur() && $this->shop_override === 'closed';
+    }
+
+    /** Prochaine ouverture selon les horaires (« aujourd'hui à 08:00 », « demain à 08:00 », « lundi à 08:00 »). */
+    public function nextOpeningLabel(): ?string
+    {
+        if (! $this->has_hours) {
+            return null;
+        }
+        for ($i = 0; $i < 8; $i++) {
+            $d = now()->addDays($i);
+            $h = $this->hoursForDay((int) $d->dayOfWeekIso);
+            if ($h['closed'] || ($i === 0 && now()->format('H:i') >= $h['open'])) {
+                continue;
+            }
+            $when = $i === 0 ? "aujourd'hui" : ($i === 1 ? 'demain' : mb_strtolower(self::DAYS[(int) $d->dayOfWeekIso]));
+            return $when . ' à ' . $h['open'];
+        }
+        return null;
+    }
+
+    /**
+     * État d'affichage de la boutique : ['state' => open|closed|vacation, 'label', 'icon', 'tone' => ok|bad, 'detail'].
+     * Ouvert = vert, fermé / vacances = rouge.
+     */
+    public function getShopStatusAttribute(): array
+    {
+        if ($this->on_vacation) {
+            $until = $this->vacation_until ? ' jusqu\'au ' . $this->vacation_until->format('d/m/Y') : '';
+            return ['state' => 'vacation', 'label' => 'Fermé', 'icon' => 'umbrella-fill', 'tone' => 'bad', 'detail' => 'En vacances' . $until];
+        }
+        $open = $this->isOpenNow();
+        if ($open === false) {
+            if ($this->shop_override === 'closed') {
+                return ['state' => 'closed', 'label' => 'Fermé', 'icon' => 'door-closed-fill', 'tone' => 'bad', 'detail' => 'Fermée par le vendeur'];
+            }
+            $next = $this->nextOpeningLabel();
+            return ['state' => 'closed', 'label' => 'Fermé', 'icon' => 'door-closed-fill', 'tone' => 'bad', 'detail' => $next ? 'Ouvre ' . $next : 'Fermée actuellement'];
+        }
+        $detail = 'Commandes acceptées';
+        if ($open === true && $this->shop_override !== 'open' && $this->has_hours) {
+            $detail = 'Ferme à ' . $this->hoursForDay((int) now()->dayOfWeekIso)['close'];
+        }
+        return ['state' => 'open', 'label' => 'Ouvert', 'icon' => 'door-open-fill', 'tone' => 'ok', 'detail' => $detail];
+    }
+
+    /* ---------- Présence (en ligne / dernière connexion) ---------- */
+    /** En ligne : activité dans les ~2 minutes (le navigateur envoie un signal toutes les minutes). */
+    public function getIsOnlineAttribute(): bool
+    {
+        return $this->last_active_at && $this->last_active_at->gt(now()->subSeconds(150));
+    }
+
+    /** « En ligne », « Vu aujourd'hui à 14:32 », « Vu hier à 09:10 », « Vu lundi à 10:00 », « Vu le 03/12/2026 ». */
+    public function getLastSeenLabelAttribute(): string
+    {
+        if ($this->is_online) {
+            return 'En ligne';
+        }
+        $t = $this->last_active_at;
+        if (! $t) {
+            return 'Hors ligne';
+        }
+        if ($t->isToday()) {
+            return 'Vu aujourd\'hui à ' . $t->format('H:i');
+        }
+        if ($t->isYesterday()) {
+            return 'Vu hier à ' . $t->format('H:i');
+        }
+        if ($t->gt(now()->subDays(6))) {
+            return 'Vu ' . mb_strtolower(self::DAYS[(int) $t->dayOfWeekIso]) . ' à ' . $t->format('H:i');
+        }
+        return 'Vu le ' . $t->format('d/m/Y');
     }
 
     public function getOnVacationAttribute(): bool

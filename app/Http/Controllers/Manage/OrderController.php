@@ -32,7 +32,7 @@ class OrderController extends Controller
 
     private function livreurs()
     {
-        return User::where('role', 'livreur')
+        return User::where('role', 'livreur')->where('status', 'active')
             ->withCount(['deliveries as active_count' => fn ($q) => $q->whereIn('status', ['assigned', 'delivering'])])
             ->orderBy('name')->get();
     }
@@ -94,7 +94,7 @@ class OrderController extends Controller
             $ok  = OrderWorkflow::confirm($order);
             $msg = 'Commande confirmée, le client a été prévenu.';
         } elseif ($action === 'assign') {
-            $livreur = User::where('role', 'livreur')->find(request('livreur_id'));
+            $livreur = User::where('role', 'livreur')->where('status', 'active')->find(request('livreur_id'));
             if (! $livreur) {
                 return back()->with('error', 'Choisissez un livreur.');
             }

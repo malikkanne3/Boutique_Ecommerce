@@ -1,0 +1,32 @@
+/* Habillage des sections (hors tableaux de bord) */
+body.dash:not(.is-home) .page-head{position:relative;overflow:hidden;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;padding:1.5rem 1.7rem;margin-bottom:1.3rem;border-radius:26px;color:#fff;background:linear-gradient(120deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#000));box-shadow:0 18px 40px rgba(var(--accent-rgb),.28)}
+body.dash:not(.is-home) .page-head::after{content:'';position:absolute;right:-60px;top:-90px;width:240px;height:240px;border-radius:50%;border:36px solid #ffffff1a;pointer-events:none}
+body.dash:not(.is-home) .page-head :is(h2,p){color:#fff!important;margin:0}
+body.dash:not(.is-home) .page-head h2{font-weight:800;letter-spacing:-.02em}
+body.dash:not(.is-home) .page-head p{opacity:.85;margin-top:.25rem}
+body.dash:not(.is-home) .page-head>div{position:relative;z-index:1}
+body.dash:not(.is-home) .page-head .btn{background:#fff!important;border-color:#fff!important;color:var(--accent)!important;font-weight:700;border-radius:99px}
+body.dash:not(.is-home) .ui-card{border-radius:22px;box-shadow:0 10px 30px rgba(var(--accent-rgb),.08)}
+body.dash:not(.is-home) .table-ui{border-collapse:separate;border-spacing:0 8px}
+body.dash:not(.is-home) .table-ui thead th{border:0;background:transparent;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+body.dash:not(.is-home) .table-ui tbody td{border:0;background:var(--surface-2);vertical-align:middle;transition:background .2s}
+body.dash:not(.is-home) .table-ui tbody td:first-child{border-radius:16px 0 0 16px;box-shadow:inset 4px 0 0 var(--accent)}
+body.dash:not(.is-home) .table-ui tbody td:last-child{border-radius:0 16px 16px 0}
+body.dash:not(.is-home) .table-ui tbody tr:hover td{background:var(--accent-soft)}
+body.dash:not(.is-home) .table-ui img{border-radius:12px}
+body.dash:not(.is-home) :is(.form-control,.form-select){border-radius:14px;border-width:1.5px;min-height:46px}
+body.dash:not(.is-home) :is(.form-control,.form-select):focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(var(--accent-rgb),.15)}
+body.dash:not(.is-home) .page .btn{border-radius:13px;font-weight:700;transition:transform .2s,box-shadow .2s}
+body.dash:not(.is-home) .page .btn:hover{transform:translateY(-2px)}
+body.dash:not(.is-home) .page .btn-primary{background:var(--grad,var(--accent));border:0;box-shadow:0 8px 20px rgba(var(--accent-rgb),.3)}
+body.dash:not(.is-home) .page>*{animation:pg-in .45s both}
+body.dash:not(.is-home) .page>:nth-child(2){animation-delay:.07s}body.dash:not(.is-home) .page>:nth-child(n+3){animation-delay:.14s}
+@keyframes pg-in{from{opacity:0;translate:0 14px}}
+@media(max-width:767.98px){body.dash:not(.is-home) .page-head{padding:1.15rem;border-radius:20px}body.dash:not(.is-home) .page-head h2{font-size:1.3rem}body.dash:not(.is-home) .table-stack tbody tr{display:block;margin-bottom:12px}body.dash:not(.is-home) .table-stack tbody td:is(:first-child,:last-child){border-radius:14px;box-shadow:none}}
+@media(prefers-reduced-motion:reduce){body.dash .page>*{animation:none!important}}
+/* tableaux de bord en pleine largeur sur ordinateur */
+@media(min-width:992px){
+body.dash.is-home .page,body.dash.is-home.layout-topnav .page,body.dash.is-home.layout-appnav .page{max-width:none!important;width:auto!important;margin-right:0!important;padding-left:1.5rem;padding-right:1.5rem}
+body.dash.is-home .page>:is(.container,.container-fluid){max-width:none!important;padding-left:0;padding-right:0}
+body.dash.is-home :is(.topnav-in,.appbar-in){max-width:none}
+}

@@ -62,6 +62,7 @@ class RegisteredUserController extends Controller
         }
 
         Auth::login($user);
+        request()->session()->put('pwa_offer', true);   // propose d'installer l'application après l'inscription
 
         return redirect($user->dashboardUrl())->with('success', 'Bienvenue sur E-Shop SN, ' . $user->name . ' !');
     }

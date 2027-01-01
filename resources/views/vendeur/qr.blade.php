@@ -24,7 +24,7 @@
 @endpush
 
 @section('content')
-<x-page-head title="QR code de ma boutique" subtitle="Imprimez-le sur une affiche, un sac ou un flyer : vos clients scannent et arrivent directement chez vous." />
+<x-page-head title="QR codes" subtitle="Le QR code de votre boutique (ou d'un produit) et l'affiche de la plateforme E-Shop SN." />
 
 <div class="row g-4">
     <div class="col-lg-5 no-print">
@@ -37,23 +37,28 @@
             <div class="text-center mb-3"><div class="qr-box"><canvas id="qr-canvas" aria-label="QR code"></canvas></div></div>
             <div class="d-grid gap-2">
                 <button type="button" class="btn btn-primary" id="qr-download"><i class="bi bi-download me-1"></i>Télécharger l'image (PNG)</button>
-                <button type="button" class="btn btn-soft" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimer l'affiche</button>
                 <button type="button" class="btn btn-ghost" id="qr-copy"><i class="bi bi-link-45deg me-1"></i>Copier le lien</button>
                 <a class="btn btn-whatsapp" id="qr-wa" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-1"></i>Partager le lien sur WhatsApp</a>
             </div>
-            <div class="small text-muted mt-3"><i class="bi bi-info-circle me-1"></i>Le QR code contient l'adresse actuelle de votre site. Si l'adresse change (nouveau lien ngrok, nom de domaine…), régénérez-le et réimprimez-le.</div>
+            <div class="small text-muted mt-3"><i class="bi bi-info-circle me-1"></i>Ce QR code ouvre <b>votre boutique</b> (ou le produit choisi). Il contient l'adresse actuelle de votre site. Si l'adresse change (nouveau lien ngrok, nom de domaine…), régénérez-le et réimprimez-le.</div>
         </div></div>
     </div>
 
     <div class="col-lg-7">
-        <div class="small text-muted mb-2 no-print"><i class="bi bi-eye me-1"></i>Aperçu de l'affiche</div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 no-print">
+            <div class="small text-muted"><i class="bi bi-eye me-1"></i>Affiche de la plateforme <b>E-Shop SN</b> (ce QR code ouvre la plateforme, pas votre boutique)</div>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-primary" id="poster-download"><i class="bi bi-download me-1"></i>Télécharger</button>
+                <button type="button" class="btn btn-sm btn-soft" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimer</button>
+            </div>
+        </div>
         <div id="poster" class="rise">
             <img class="p-logo" src="{{ asset('images/logo-icon-192.png') }}" alt="">
-            <h2 id="poster-title">{{ $shopName }}</h2>
-            <div class="p-sub">sur E-Shop SN · livraison au Sénégal</div>
+            <h2>E-Shop SN</h2>
+            <div class="p-sub">La marketplace sénégalaise · livraison partout au Sénégal</div>
             <canvas id="poster-canvas" aria-hidden="true"></canvas>
-            <div class="p-cta">Scannez pour acheter</div>
-            <div class="p-url" id="poster-url">{{ $shopUrl }}</div>
+            <div class="p-cta">Scannez pour découvrir E-Shop SN</div>
+            <div class="p-url" id="poster-url">{{ $platformUrl }}</div>
         </div>
     </div>
 </div>
@@ -63,7 +68,7 @@
 <script src="{{ asset('js/vendor/qrcode.js') }}?v={{ @filemtime(public_path('js/vendor/qrcode.js')) }}"></script>
 <script>
 (function () {
-    var sel = document.getElementById('qr-target'), big = document.getElementById('qr-canvas'), poster = document.getElementById('poster-canvas');
+    var sel = document.getElementById('qr-target'), big = document.getElementById('qr-canvas'), poster = document.getElementById('poster-canvas'), PLATFORM = @json($platformUrl);
     function draw(canvas, text, px) {
         var qr = qrcode(0, 'M'); qr.addData(text); qr.make();
         var n = qr.getModuleCount(), m = 4, cell = Math.max(2, Math.floor(px / (n + 2 * m))), size = cell * (n + 2 * m);
@@ -73,12 +78,15 @@
     }
     function refresh() {
         var url = sel.value, label = sel.options[sel.selectedIndex].getAttribute('data-label');
-        draw(big, url, 1024); draw(poster, url, 1024);
-        document.getElementById('poster-title').textContent = label;
-        document.getElementById('poster-url').textContent = url;
+        draw(big, url, 1024);
         document.getElementById('qr-wa').href = 'https://wa.me/?text=' + encodeURIComponent(label + '\n' + url);
     }
+    draw(poster, PLATFORM, 1024);
     sel.addEventListener('change', refresh); refresh();
+    document.getElementById('poster-download').addEventListener('click', function () {
+        var a = document.createElement('a'); a.href = poster.toDataURL('image/png'); a.download = 'qr-plateforme-eshop-sn.png';
+        document.body.appendChild(a); a.click(); a.remove();
+    });
 
     document.getElementById('qr-download').addEventListener('click', function () {
         var a = document.createElement('a'); a.href = big.toDataURL('image/png'); a.download = 'qr-eshop-sn.png';

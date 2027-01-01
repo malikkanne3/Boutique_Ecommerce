@@ -36,7 +36,7 @@
 <body>
 <div class="toolbar"><a class="alt" href="javascript:history.back()">← Retour</a><button onclick="window.print()">🖨️ Imprimer / Enregistrer en PDF</button></div>
 <div class="sheet">
-    <div class="head"><img src="{{ asset('images/logo.svg') }}" alt="E-Shop SN"><div><h1>BON DE LIVRAISON</h1><div class="muted" style="text-align:right">{{ $order->order_number }}<br>{{ $order->created_at->format('d/m/Y') }}</div></div></div>
+    <div class="head"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><img src="{{ asset('images/logo.svg') }}" alt="E-Shop SN">@if($order->shop_logo_url)<img src="{{ $order->shop_logo_url }}" alt="{{ $order->seller_name }}" style="height:46px;width:46px;object-fit:cover;border-radius:10px;border:1px solid #fed7aa"><b style="font-size:.9rem">{{ $order->seller_name }}</b>@endif</div><div><h1>BON DE LIVRAISON</h1><div class="muted" style="text-align:right">{{ $order->order_number }}<br>{{ $order->created_at->format('d/m/Y') }}</div></div></div>
 
     <div class="box">
         <div class="row">

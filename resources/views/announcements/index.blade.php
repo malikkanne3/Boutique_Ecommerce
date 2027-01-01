@@ -4,21 +4,26 @@
 @section('content')
 <x-page-head title="Annonces de l'administration" subtitle="Informations importantes de la plateforme (lecture seule)." />
 
-<div class="row g-3">
-    @forelse($announcements as $a)
-        <div class="col-12 rise">
-            <div class="ui-card"><div class="ui-card-body d-flex gap-3">
-                <span class="notif-ico" style="background:rgba(245,158,11,.16);color:#f59e0b"><i class="bi bi-megaphone-fill"></i></span>
-                <div class="flex-grow-1">
-                    <div class="d-flex justify-content-between flex-wrap gap-2"><h5 class="fw-bold mb-1">{{ $a->title }}</h5><small class="text-muted"><i class="bi bi-clock me-1"></i>{{ $a->created_at->format('d/m/Y à H:i') }}</small></div>
-                    <p class="mb-2" style="white-space:pre-line">{{ $a->body }}</p>
-                    <span class="pill pill-off"><i class="bi bi-lock"></i> Message de l'administration — vous ne pouvez pas y répondre</span>
-                </div>
-            </div></div>
-        </div>
-    @empty
-        <div class="col-12 ui-card"><x-empty-state icon="megaphone" title="Aucune annonce" text="Les messages de l'administration apparaîtront ici." /></div>
-    @endforelse
+@if($announcements->count())
+<div class="an-grid">
+    @foreach($announcements as $a)
+        <article class="an-card">
+            <header><i class="bi bi-megaphone-fill"></i><div><h5>{{ $a->title }}</h5><time datetime="{{ $a->created_at->toIso8601String() }}">{{ $a->created_at->format('d/m/Y à H:i') }}</time></div></header>
+            <p>{{ \Illuminate\Support\Str::limit($a->body, 180) }}</p>
+            <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('an-{{ $a->id }}').showModal()">Voir les détails <i class="bi bi-arrow-right"></i></button>
+        </article>
+        <dialog class="an-full" id="an-{{ $a->id }}" onclick="if (event.target === this) this.close()">
+            <div>
+                <h4 class="fw-bold mb-1">{{ $a->title }}</h4>
+                <small class="text-muted">{{ $a->created_at->format('d/m/Y à H:i') }} · Message de l’administration, sans réponse possible</small>
+                <p>{{ $a->body }}</p>
+                <form method="dialog"><button class="btn btn-primary w-100">Fermer</button></form>
+            </div>
+        </dialog>
+    @endforeach
 </div>
+@else
+    <div class="ui-card"><x-empty-state icon="megaphone" title="Aucune annonce" text="Les messages de l'administration apparaîtront ici." /></div>
+@endif
 <div class="mt-4 d-flex justify-content-center">{{ $announcements->links() }}</div>
 @endsection

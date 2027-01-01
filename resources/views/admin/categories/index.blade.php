@@ -7,11 +7,11 @@
 </x-page-head>
 
 <div class="ui-card rise"><div class="table-responsive"><table class="table table-ui table-hover table-stack">
-    <thead><tr><th>Nom</th><th>Description</th><th>Produits</th><th class="text-end">Actions</th></tr></thead>
+    <thead><tr><th>Catégorie</th><th>Description</th><th>Produits</th><th class="text-end">Actions</th></tr></thead>
     <tbody>
     @forelse($categories as $c)
         <tr>
-            <td class="fw-bold">{{ $c->name }}<div class="small text-muted mono">{{ $c->slug }}</div></td>
+            <td class="fw-bold"><div class="d-flex align-items-center gap-3"><span class="cat-thumb">@if($c->image_url)<img src="{{ $c->image_url }}" alt="">@else<i class="bi bi-image"></i>@endif</span><div class="min-w-0">{{ $c->name }}<div class="small text-muted mono">{{ $c->slug }}</div></div></div></td>
             <td class="text-muted small">{{ \Illuminate\Support\Str::limit($c->description, 70) ?: '—' }}</td>
             <td><span class="pill pill-role-client">{{ $c->products_count }}</span></td>
             <td class="text-end text-nowrap">

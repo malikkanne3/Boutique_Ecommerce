@@ -56,6 +56,21 @@ class OrderWorkflow
         $livreurId = $order->livreur_id;
         $order->update(['status' => 'cancelled', 'livreur_id' => null, 'delivery_code' => null]);
 
+        // Code promo : l'utilisation est rendue au client si c'est cette commande qui l'avait enregistrée
+        if ($order->coupon_code && \Illuminate\Support\Facades\Schema::hasTable('coupon_uses')) {
+            $use = \App\Models\CouponUse::where('order_id', $order->id)->first();
+            if ($use) {
+                \App\Models\Coupon::where('id', $use->coupon_id)->where('uses', '>', 0)->decrement('uses');
+                $use->delete();
+            }
+        }
+
+        // Quantités limitées : les exemplaires retournent en stock
+        $order->loadMissing('products');
+        foreach ($order->products as $p) {
+            $p->giveBackStock((int) $p->pivot->quantity);
+        }
+
         if ($by === 'client') {
             Notifier::toSellerSide($order, '❌ Commande annulée', "Le client a annulé la commande {$order->order_number}.", 'x-circle', 'danger', 'order', $order->user_id);
         } else {
@@ -113,11 +128,15 @@ class OrderWorkflow
 
         Notifier::notify($order->user_id, '🎉 Commande livrée', "Votre commande {$order->order_number} a été livrée. Merci ! Pensez à noter votre achat.", 'bag-check', 'success', '/my-orders/' . $order->id, $order->livreur_id);
         Notifier::toSellerSide($order, '📦 Commande livrée', "La commande {$order->order_number} a été livrée.", 'check2-all', 'success', 'order', $order->livreur_id);
-        Notifier::mail($order->customer_email, $order->customer_name, '🎉 Commande livrée - ' . $order->order_number,
+        // Dernier e-mail du parcours : la FACTURE (logo E-Shop SN + logo de la boutique) est incluse dans le message et jointe en fichier
+        $order->loadMissing(['products', 'seller', 'user']);
+        Notifier::mail($order->customer_email, $order->customer_name, '🎉 Commande livrée - votre facture ' . $order->order_number,
             '<h2>Commande livrée 🎉</h2><p>Bonjour <strong>' . e($order->customer_name) . '</strong>, votre commande <strong>' . e($order->order_number) . '</strong> a bien été livrée. Merci pour votre confiance !</p>'
-            . \App\Support\MailTemplate::orderSummary($order)
+            . '<p>Voici votre <strong>facture</strong>. Elle est aussi jointe à ce message au format <strong>PDF</strong> : ouvrez le fichier pour la consulter, la télécharger ou l\'imprimer.</p>'
+            . \App\Support\MailTemplate::invoice($order)
             . '<p>Un avis nous aide beaucoup : donnez votre opinion sur vos produits.</p>'
-            . \App\Support\MailTemplate::button(url('/my-orders/' . $order->id), 'Noter mon achat'));
+            . \App\Support\MailTemplate::button(url('/my-orders/' . $order->id), 'Noter mon achat'),
+            ['preheader' => 'Votre commande ' . $order->order_number . ' est livrée. Votre facture est incluse dans ce message.', 'embeds' => \App\Support\MailTemplate::invoiceEmbeds($order), 'attachments' => [\App\Support\MailTemplate::invoiceAttachment($order)]]);
         return true;
     }
 

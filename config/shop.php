@@ -13,7 +13,7 @@ return [
     'orange_money_number' => env('OM_NUMBER'),
 
     // Délai (en jours après la livraison) pour signaler un problème
-    'dispute_days' => 14,
+    'dispute_days' => (int) env('DISPUTE_DAYS', 7),   // délai pour signaler un problème / demander un remboursement après la livraison
 
     // Rémunération du livreur par course (FCFA) : montant fixe, utilisé quand la commande n'a pas de frais de livraison (zone)
     'courier_fee' => (int) env('COURIER_FEE', 1000),
@@ -28,4 +28,10 @@ return [
         'wave'         => ['label' => 'Wave',                   'icon' => 'phone-vibrate',  'hint' => 'Vous recevez le lien de paiement du vendeur sur WhatsApp, puis payez avec Wave.'],
         'orange_money' => ['label' => 'Orange Money',           'icon' => 'phone',          'hint' => 'Vous recevez les instructions du vendeur sur WhatsApp, puis payez avec Orange Money.'],
     ],
+
+    // Double authentification de l'administrateur par code e-mail (mettre ADMIN_2FA=false dans .env pour la couper en urgence)
+    'admin_2fa' => env('ADMIN_2FA', true),
+
+    // Double authentification des vendeurs par code e-mail (VENDEUR_2FA=false dans le .env pour la couper)
+    'vendeur_2fa' => env('VENDEUR_2FA', true),
 ];

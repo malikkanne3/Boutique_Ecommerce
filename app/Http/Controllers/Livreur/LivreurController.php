@@ -5,6 +5,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Services\OrderWorkflow;
 use App\Support\Geo;
+use App\Support\Stats;
 use Illuminate\Http\Request;
 
 class LivreurController extends Controller
@@ -27,9 +28,74 @@ class LivreurController extends Controller
 
         // Tournée conseillée : au plus proche voisin, depuis la dernière position connue
         $fresh = $me->last_lat && $me->last_seen_at && $me->last_seen_at->gt(now()->subHours(12));
-        $tour = Geo::tour($ongoing->merge($toAccept), $fresh ? (float) $me->last_lat : null, $fresh ? (float) $me->last_lng : null);
+        $all = $ongoing->merge($toAccept);
+        if ($fresh) {
+            foreach ($all as $o) {
+                if ($o->has_exact_location) {
+                    $o->setAttribute('distance_km', round(Geo::km((float) $me->last_lat, (float) $me->last_lng, (float) $o->delivery_lat, (float) $o->delivery_lng), 1));
+                }
+            }
+        }
+        $tour = Geo::tour($all, $fresh ? (float) $me->last_lat : null, $fresh ? (float) $me->last_lng : null);
 
-        return view('livreur.dashboard', compact('toAccept', 'ongoing', 'stats', 'tour'));
+        // ---- Gains des 7 derniers jours + comparaison avec la semaine d'avant ----
+        $delivered30 = Order::where('livreur_id', $id)->where('status', 'delivered')
+            ->where('delivered_at', '>=', today()->subDays(29)->startOfDay())->get(['delivered_at', 'courier_fee']);
+        $byDay = $delivered30->groupBy(fn ($o) => $o->delivered_at->format('Y-m-d'));
+
+        $letters = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+        $week = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $day  = today()->subDays($i);
+            $rows = $byDay->get($day->format('Y-m-d'), collect());
+            $week[] = ['label' => $letters[$day->dayOfWeekIso - 1], 'date' => $day->format('d/m'), 'sum' => (int) $rows->sum('courier_fee'), 'count' => $rows->count(), 'today' => $i === 0];
+        }
+        $sumRange = fn (int $from, int $to) => (int) collect(range($from, $to))->sum(fn ($i) => $byDay->get(today()->subDays($i)->format('Y-m-d'), collect())->sum('courier_fee'));
+        $cntRange = fn (int $from, int $to) => (int) collect(range($from, $to))->sum(fn ($i) => $byDay->get(today()->subDays($i)->format('Y-m-d'), collect())->count());
+
+        $best = collect($byDay)->map(fn ($rows, $d) => ['date' => $d, 'sum' => (int) $rows->sum('courier_fee'), 'count' => $rows->count()])->sortByDesc('sum')->first();
+        $lost = Order::where('livreur_id', $id)->whereIn('status', ['problem', 'cancelled'])->count();
+
+        $perf = [
+            'week_sum'    => $sumRange(0, 6),
+            'week_count'  => $cntRange(0, 6),
+            'prev_sum'    => $sumRange(7, 13),
+            'yesterday'   => $cntRange(1, 1),
+            'avg30'       => (int) round($sumRange(0, 29) / 30),
+            'month_sum'   => (int) Order::where('livreur_id', $id)->where('status', 'delivered')->where('delivered_at', '>=', now()->startOfMonth())->sum('courier_fee'),
+            'best'        => $best,
+            'success'     => ($stats['total'] + $lost) > 0 ? (int) round($stats['total'] / ($stats['total'] + $lost) * 100) : null,
+            'incidents'   => Order::where('livreur_id', $id)->whereNotNull('incident_at')->count(),
+        ];
+        $perf['trend'] = Stats::trend($perf['week_sum'], $perf['prev_sum']);
+        $perf['spark'] = array_column($week, 'sum');
+
+        // ---- Points de la carte (livraisons avec GPS), numérotés selon la tournée conseillée ----
+        $rank = [];
+        foreach ($tour as $i => $t) { $rank[$t['order']->id] = $i + 1; }
+        $mapPoints = $all->filter(fn ($o) => $o->has_exact_location)->map(fn ($o) => [
+            'n'       => $rank[$o->id] ?? null,
+            'number'  => $o->order_number,
+            'name'    => $o->customer_name,
+            'address' => (string) $o->shipping_address,
+            'lat'     => (float) $o->delivery_lat,
+            'lng'     => (float) $o->delivery_lng,
+            'status'  => $o->status,
+            'nav'     => $o->map_url,
+        ])->values();
+        $myPos = $fresh ? ['lat' => (float) $me->last_lat, 'lng' => (float) $me->last_lng] : null;
+
+        return view('livreur.dashboard', compact('toAccept', 'ongoing', 'stats', 'tour', 'week', 'perf', 'mapPoints', 'myPos'));
+    }
+
+    /** Compteurs pour l'alerte « nouvelle mission » (appelé toutes les 30 s par la page). */
+    public function poll()
+    {
+        $id = auth()->id();
+        return response()->json([
+            'to_accept' => Order::where('livreur_id', $id)->where('status', 'assigned')->count(),
+            'ongoing'   => Order::where('livreur_id', $id)->where('status', 'delivering')->count(),
+        ]);
     }
 
     /** Historique + gains (aujourd'hui, semaine, mois, total) + récapitulatif hebdomadaire. */

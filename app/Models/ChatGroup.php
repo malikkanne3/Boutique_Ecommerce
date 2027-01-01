@@ -5,7 +5,12 @@ use Illuminate\Database\Eloquent\Model;
 
 class ChatGroup extends Model
 {
-    protected $fillable = ['name', 'created_by'];
+    protected $fillable = ['name', 'created_by', 'photo'];
+
+    public function getPhotoUrlAttribute(): ?string
+    {
+        return $this->photo ? asset('storage/' . $this->photo) : null;
+    }
 
     public function creator() { return $this->belongsTo(User::class, 'created_by'); }
 

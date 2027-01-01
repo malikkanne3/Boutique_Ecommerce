@@ -32,7 +32,7 @@ return [
     |
     */
 
-    'lifetime' => (int) env('SESSION_LIFETIME', 120),
+    'lifetime' => 20160, // la durée par rôle est contrôlée par SessionDeadline
 
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 

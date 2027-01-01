@@ -83,6 +83,24 @@
                         @error('shop_banner')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         @if($user->shop_banner)<div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="remove_shop_banner" value="1" id="rm-sb"><label class="form-check-label small" for="rm-sb">Supprimer la bannière</label></div>@endif</div>
 
+                    <div class="col-md-6"><label class="form-label" for="shop-city"><i class="bi bi-geo me-1 text-accent"></i>Ville de la boutique <small class="text-muted">(sert au filtre « Ville »)</small></label>
+                        <input type="text" id="shop-city" name="city" value="{{ old('city', $user->city) }}" maxlength="80" class="form-control" placeholder="Ex : Dakar, Thiès, Saint-Louis…" list="city-list" autocomplete="off">
+                        <datalist id="city-list">@foreach(['Dakar','Pikine','Guédiawaye','Rufisque','Thiès','Mbour','Saint-Louis','Touba','Kaolack','Ziguinchor','Diourbel','Louga','Tambacounda','Kolda','Fatick','Kaffrine','Matam','Sédhiou','Kédougou'] as $v)<option value="{{ $v }}">@endforeach</datalist></div>
+                    <div class="col-12">
+                        <label class="form-label" for="shop-location"><i class="bi bi-geo-alt-fill text-accent me-1"></i>Localisation de ma boutique <small class="text-muted">(adresse en texte et/ou position exacte)</small></label>
+                        <input type="text" id="shop-location" name="shop_location" value="{{ old('shop_location', $user->shop_location) }}" maxlength="255" class="form-control mb-2 @error('shop_location') is-invalid @enderror" placeholder="Ex : Marché HLM, allée 4, boutique n° 12 — Dakar (en face de la pharmacie)">
+                        @error('shop_location')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        <div class="d-flex flex-wrap align-items-center gap-2 p-3 rounded-3" style="background:var(--accent-soft)">
+                            <i class="bi bi-crosshair2 fs-4 text-accent"></i>
+                            <div class="flex-grow-1 min-w-0"><b>Position exacte de la boutique</b>
+                                <div class="small text-muted" id="s-status">{{ $user->shop_lat !== null ? 'Enregistrée : '.round((float) $user->shop_lat, 5).', '.round((float) $user->shop_lng, 5) : 'Non renseignée — placez-vous devant votre boutique puis touchez « Utiliser ma position ».' }}</div></div>
+                            <input type="hidden" name="shop_lat" id="s-lat" value="{{ old('shop_lat', $user->shop_lat) }}"><input type="hidden" name="shop_lng" id="s-lng" value="{{ old('shop_lng', $user->shop_lng) }}">
+                            <button type="button" class="btn btn-primary btn-sm" id="s-btn" data-no-loading>Utiliser ma position</button>
+                            <button type="button" class="btn btn-ghost btn-sm" id="s-clear" data-no-loading>Effacer</button>
+                        </div>
+                        @if($user->shop_map_url)<a href="{{ $user->shop_map_url }}" target="_blank" rel="noopener" class="small fw-bold d-inline-block mt-2"><i class="bi bi-map me-1"></i>Voir ma boutique sur la carte</a>@endif
+                    </div>
+
                     <div class="col-12"><label class="form-label">Description de la boutique</label>
                         <textarea name="shop_description" rows="4" maxlength="1000" class="form-control @error('shop_description') is-invalid @enderror" placeholder="Présentez votre boutique, vos produits, vos engagements…">{{ old('shop_description', $user->shop_description) }}</textarea>
                         @error('shop_description')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
@@ -165,6 +183,25 @@
         }, function () { st.textContent = 'Position introuvable (la localisation exige une connexion https et votre autorisation).'; }, { enableHighAccuracy: true, timeout: 15000 });
     });
     document.getElementById('p-clear').addEventListener('click', function () { lat.value = ''; lng.value = ''; st.textContent = 'Position effacée — cliquez sur « Enregistrer ».'; });
+})();
+</script>
+@endpush
+@endif
+
+@if($user->isVendeur())
+@push('scripts')
+<script>
+(function () {
+    var lat = document.getElementById('s-lat'), lng = document.getElementById('s-lng'), st = document.getElementById('s-status');
+    document.getElementById('s-btn').addEventListener('click', function () {
+        if (!navigator.geolocation) { st.textContent = 'Géolocalisation indisponible sur cet appareil.'; return; }
+        st.textContent = 'Recherche de votre position…';
+        navigator.geolocation.getCurrentPosition(function (p) {
+            lat.value = p.coords.latitude.toFixed(7); lng.value = p.coords.longitude.toFixed(7);
+            st.textContent = 'Position capturée (± ' + Math.round(p.coords.accuracy) + ' m) — cliquez sur « Enregistrer » pour la sauvegarder.';
+        }, function () { st.textContent = 'Position introuvable (la localisation exige une connexion https et votre autorisation).'; }, { enableHighAccuracy: true, timeout: 15000 });
+    });
+    document.getElementById('s-clear').addEventListener('click', function () { lat.value = ''; lng.value = ''; st.textContent = 'Position effacée — cliquez sur « Enregistrer ».'; });
 })();
 </script>
 @endpush

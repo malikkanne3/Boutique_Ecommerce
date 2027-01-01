@@ -55,6 +55,7 @@ class GroupController extends Controller
             'name'      => 'required|string|max:100',
             'members'   => 'required|array|min:1|max:30',
             'members.*' => 'integer',
+            'photo'     => 'nullable|image|max:8192',
         ]);
 
         $allowed = $me->contactableUsers()->pluck('id')->all();
@@ -63,7 +64,8 @@ class GroupController extends Controller
             return back()->withInput()->withErrors(['members' => 'Choisissez au moins un membre parmi vos contacts.']);
         }
 
-        $group = ChatGroup::create(['name' => $data['name'], 'created_by' => $me->id]);
+        $photo = request()->hasFile('photo') ? \App\Support\ImageOptimizer::store(request()->file('photo'), 'groups', 'avatar') : null;
+        $group = ChatGroup::create(['name' => $data['name'], 'created_by' => $me->id, 'photo' => $photo]);
         $group->members()->attach(array_merge([$me->id], $ids));
 
         foreach ($ids as $uid) {
@@ -96,13 +98,59 @@ class GroupController extends Controller
 
         $payload = ChatPayload::build(request());
         if (! $payload) {
+            if (request()->expectsJson()) {
+                return response()->json(['error' => 'Écrivez un message, joignez un fichier ou partagez votre position.'], 422);
+            }
             return back()->with('error', 'Écrivez un message, joignez un fichier ou partagez votre position.');
         }
 
         $message = GroupMessage::create($payload + ['group_id' => $group->id, 'sender_id' => auth()->id()]);
         self::notifyMembers($group, auth()->user(), $message);
 
+        if (request()->expectsJson()) {
+            $group->members()->updateExistingPivot(auth()->id(), ['last_read_at' => now()]);
+            return response()->json(['message' => MessageController::item($message->load('sender'), 'group')]);
+        }
+
         return redirect()->route('groups.show', $group);
+    }
+
+    /** Changer ou retirer la photo du groupe (créateur uniquement). */
+    public function photo(ChatGroup $group)
+    {
+        $this->ensureMember($group);
+        abort_unless($group->isCreator(auth()->user()), 403, 'Seul le créateur du groupe peut changer sa photo.');
+
+        if (request()->boolean('remove')) {
+            if ($group->photo) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($group->photo);
+            }
+            $group->update(['photo' => null]);
+
+            return back()->with('success', 'Photo du groupe retirée.');
+        }
+        request()->validate(['photo' => 'required|image|max:8192'], ['photo.required' => 'Choisissez une image.', 'photo.image' => 'Le fichier doit être une image.']);
+        if ($group->photo) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($group->photo);
+        }
+        $group->update(['photo' => \App\Support\ImageOptimizer::store(request()->file('photo'), 'groups', 'avatar')]);
+
+        return back()->with('success', 'Photo du groupe mise à jour.');
+    }
+
+    /** Mise à jour en direct d'un groupe : nouveaux messages. */
+    public function poll(ChatGroup $group, \Illuminate\Http\Request $request)
+    {
+        $this->ensureMember($group);
+        $after = (int) $request->query('after', 0);
+        $new = $group->messages()->with('sender')->where('id', '>', $after)->oldest()->get();
+        $group->members()->updateExistingPivot(auth()->id(), ['last_read_at' => now()]);
+
+        return response()->json([
+            'messages' => $new->map(fn ($m) => MessageController::item($m, 'group'))->values(),
+            'read_ids' => [],
+            'presence' => null,
+        ]);
     }
 
     public function addMembers(ChatGroup $group)

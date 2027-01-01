@@ -1,0 +1,63 @@
+/* Menu et tableaux de bord en verre dépoli, aux couleurs de chaque espace */
+body.dash{background:radial-gradient(700px 480px at 8% 0,rgba(var(--accent-rgb),.28),transparent 70%),radial-gradient(700px 500px at 100% 100%,rgba(var(--accent-rgb),.2),transparent 70%),var(--bg) fixed}
+body.dash :is(.ui-card,.card-ui){background:color-mix(in srgb,var(--surface) 68%,transparent);backdrop-filter:blur(14px);border:1px solid color-mix(in srgb,var(--surface) 60%,var(--border));border-radius:22px;transition:transform .25s,box-shadow .25s}
+body.dash :is(.ui-card,.card-ui):hover{transform:translateY(-3px);box-shadow:0 16px 34px rgba(var(--accent-rgb),.18)}
+body.dash .kpi-grid>*:nth-child(3){background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#000));color:#fff}
+body.dash .kpi-grid>*:nth-child(3) *{color:#fff!important}
+/* menu flottant */
+.side,.gs{color:#fff!important;background:linear-gradient(180deg,color-mix(in srgb,var(--accent,#7c3aed) 88%,#000),color-mix(in srgb,var(--accent,#7c3aed) 35%,#070510))!important;border:1px solid #ffffff2e;border-radius:28px;box-shadow:0 22px 50px #0004}
+.side .side-nav a{color:#fff!important;background:#ffffff12;border-radius:15px;margin-bottom:6px}
+.side .side-nav a:hover{background:#ffffff2b!important;transform:translateX(3px)}
+.side .side-nav a.active,.gs a.on{background:#fff!important;color:#1d1437!important}
+.side .side-brand,.side .side-user,.side .side-label{color:#fff!important}
+@media(min-width:992px){
+.side{top:12px!important;bottom:12px!important;left:12px!important;height:auto}
+body.layout-sidebar .main{margin-left:276px}
+body.side-mini.layout-sidebar .main{margin-left:106px}
+/* client : le même menu que sur mobile, toujours visible sur ordinateur */
+body.layout-topnav .side{display:flex!important;transform:none!important;visibility:visible!important;width:250px}
+body.layout-topnav .side~:not(.side-backdrop):not(script):not(.bot):not(.modal){margin-left:262px}
+}
+/* boutique : rail de navigation client */
+.gs{display:none}
+@media(min-width:1200px){
+.gs{display:flex;flex-direction:column;gap:8px;position:fixed;left:12px;top:50%;transform:translateY(-50%);padding:10px;z-index:1030;width:66px;overflow:hidden;transition:width .3s}
+.gs:hover,.gs:focus-within{width:210px}
+.gs a{display:flex;align-items:center;gap:14px;height:46px;padding:0 13px;border-radius:15px;color:#fff;font-weight:700;white-space:nowrap;text-decoration:none;flex-shrink:0}
+.gs a:hover{background:#ffffff2b}.gs i{font-size:1.2rem;width:20px}
+body.store{padding-left:90px}
+}
+
+/* rail de la boutique : uniquement les icônes tant qu'on ne le survole pas */
+.gs span{opacity:0;visibility:hidden;transition:opacity .2s}
+.gs:hover span,.gs:focus-within span{opacity:1;visibility:visible}
+
+@media(max-width:767.98px){
+.hm-bar a,.bottom-nav a{position:relative;transition:.2s}
+body .hm-bar a i,body .bottom-nav a i{display:inline-grid;place-items:center;width:52px;height:30px;border-radius:99px;transition:.25s}
+body .hm-bar a.on i,body .bottom-nav a.active i,body .hm-bar a:active i,body .bottom-nav a:active i{background:var(--accent,#7c3aed);color:#fff!important;transform:translateY(-2px);box-shadow:0 6px 16px rgba(var(--accent-rgb,124,58,237),.45)}
+body .hm-bar a.on,body .bottom-nav a.active{color:var(--accent,#7c3aed)!important;font-weight:800}
+}
+@media(min-width:768px){
+.gs.gs-pro{display:flex;flex-direction:column;gap:8px;position:fixed;left:12px;top:50%;transform:translateY(-50%);padding:10px;z-index:1030;width:66px;overflow:hidden;transition:width .3s}
+.gs-pro:hover,.gs-pro:focus-within{width:210px}
+.gs-pro a{display:flex;align-items:center;gap:14px;height:46px;padding:0 13px;border-radius:15px;color:#fff;font-weight:700;white-space:nowrap;text-decoration:none;flex-shrink:0}
+.gs-pro a.on{background:#fff;color:#1d1437}.gs-pro i{font-size:1.2rem;width:20px}
+body.theme-livreur{padding-left:90px}
+body.theme-livreur .appbar .tabs{display:none}
+}
+.lv-toasts{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:2000;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 24px))}
+.lv-toasts a{display:flex;flex-direction:column;padding:.8rem 1rem;border-radius:16px;text-decoration:none;background:#1d1437;color:#fff;box-shadow:0 14px 34px #0005;border-left:5px solid var(--accent,#7c3aed);animation:lvt .35s}
+.lv-toasts span{font-size:.82rem;opacity:.85}
+@keyframes lvt{from{opacity:0;transform:translateY(-14px)}}
+
+/* menu du bas : icône au-dessus, nom entier en dessous */
+@media(max-width:767.98px){
+body nav.bottom-nav,body nav.hm-bar{display:flex;align-items:stretch;padding-left:2px;padding-right:2px}
+body .bottom-nav>a,body .bottom-nav>button,body .hm-bar>a,body .hm-bar>button{flex:1 1 0;min-width:0;display:flex!important;flex-direction:column!important;align-items:center;justify-content:flex-start;gap:3px;padding:6px 0;margin:0;background:none;border:0;font-size:11px;line-height:1.2;text-align:center}
+body .bottom-nav>*>i,body .hm-bar>*>i{display:grid;place-items:center;width:48px;height:28px;margin:0;font-size:1.2rem;line-height:1}
+body .bottom-nav>*>img,body .hm-bar>*>img{width:28px;height:28px;margin:0}
+body .bottom-nav>*>span,body .hm-bar>*>span{display:block;position:static;max-width:100%;overflow:visible;white-space:nowrap}
+body .bottom-nav .nav-badge{position:absolute!important;top:2px;left:56%}
+body .bottom-nav a.active::before{display:none}
+}

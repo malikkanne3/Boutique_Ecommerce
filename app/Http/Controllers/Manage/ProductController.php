@@ -59,6 +59,8 @@ class ProductController extends Controller
             'image_url'          => 'nullable|url|max:500',
             'is_active'          => 'nullable',
             'is_available'       => 'nullable',
+            'limit_stock'        => 'nullable',
+            'stock_qty'          => 'nullable|integer|min:0|max:100000',
             'discount_percent'   => 'nullable|integer|min:1|max:90',
             'discount_starts_at' => 'nullable|date',
             'discount_ends_at'   => 'nullable|date|after_or_equal:discount_starts_at',
@@ -149,6 +151,10 @@ class ProductController extends Controller
         if ($c = request('category')) {
             $query->where('category_id', $c);
         }
+        // Filtre par vendeur : réservé à l'admin
+        if ($this->prefix() === 'admin' && ($seller = (int) request('seller'))) {
+            $query->where('seller_id', $seller);
+        }
         if (request('dispo') === 'out') {
             $query->where('is_available', false);
         }
@@ -191,6 +197,7 @@ class ProductController extends Controller
         $payload = Arr::only($data, ['name', 'category_id', 'description', 'price', 'bulk_min_qty', 'bulk_percent']);
         $payload['is_active']    = request()->boolean('is_active');
         $payload['is_available'] = request()->boolean('is_available');
+        $payload += $this->stockFields($data, $payload['is_available']);
         $payload['slug']         = Str::slug($data['name']) . '-' . uniqid();
         $payload['seller_id']    = auth()->id();
         $payload += $this->discountFields($data);
@@ -223,6 +230,7 @@ class ProductController extends Controller
 
         $payload = Arr::only($data, ['name', 'category_id', 'description', 'price', 'bulk_min_qty', 'bulk_percent']);
         $payload['is_available'] = request()->boolean('is_available');
+        $payload += $this->stockFields($data, $payload['is_available']);
         $payload += $this->discountFields($data);
 
         // Un produit bloqué par l'administration ne peut pas être republié par son vendeur
@@ -287,11 +295,48 @@ class ProductController extends Controller
         return back()->with('success', $product->is_active ? 'Produit visible dans la boutique.' : 'Produit masqué de la boutique.');
     }
 
+    /** Quantité limitée (optionnelle) : stock_qty NULL = illimité ; 0 = épuisé donc en rupture. */
+    private function stockFields(array $data, bool $available): array
+    {
+        if (! request()->boolean('limit_stock') || ($data['stock_qty'] ?? null) === null) {
+            return ['stock_qty' => null];
+        }
+        $qty = (int) $data['stock_qty'];
+
+        return ['stock_qty' => $qty] + ($qty === 0 ? ['is_available' => false] : []);
+    }
+
+    /** Modifier rapidement la quantité depuis la liste (champ vide = quantité illimitée). */
+    public function stock(Product $product)
+    {
+        abort_if($this->isAdmin(), 403, 'Seul le vendeur gère le stock.');
+        $this->authorizeProduct($product);
+        $data = request()->validate(['stock_qty' => 'nullable|integer|min:0|max:100000']);
+
+        $was = $product->is_purchasable;
+        $qty = ($data['stock_qty'] ?? null) === null ? null : (int) $data['stock_qty'];
+        $payload = ['stock_qty' => $qty];
+        if ($qty === 0) {
+            $payload['is_available'] = false;
+        } elseif ($qty !== null && $product->stock_qty !== null && (int) $product->stock_qty <= 0) {
+            $payload['is_available'] = true; // réapprovisionné : le produit redevient disponible
+        }
+        $product->update($payload);
+        if (! $was && $product->is_purchasable) {
+            ProductAlerts::dispatch($product);
+        }
+
+        return back()->with('success', $qty === null ? 'Quantité illimitée.' : ($qty === 0 ? 'Quantité à 0 : le produit est en rupture.' : "Quantité mise à jour : {$qty}."));
+    }
+
     /** Disponible / en rupture : action du VENDEUR uniquement. */
     public function availability(Product $product)
     {
         abort_if($this->isAdmin(), 403, 'Seul le vendeur gère la disponibilité.');
         $this->authorizeProduct($product);
+        if (! $product->is_available && $product->is_sold_out) {
+            return back()->with('error', 'La quantité est à 0 : augmentez la quantité pour remettre ce produit en vente.');
+        }
         $was = $product->is_purchasable;
         $product->update(['is_available' => ! $product->is_available]);
         if (! $was) {

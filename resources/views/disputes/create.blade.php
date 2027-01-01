@@ -43,7 +43,7 @@
             @foreach($order->products as $p)
                 <div class="d-flex align-items-center gap-3 p-3 border-bottom"><img class="thumb" src="{{ $p->thumb_url }}" alt=""><div class="small"><b>{{ $p->name }}</b><div class="text-muted">{{ $p->pivot->quantity }} × {{ number_format($p->pivot->price, 0, ',', ' ') }} FCFA</div></div></div>
             @endforeach
-            <div class="p-3 small text-muted"><i class="bi bi-info-circle me-1"></i>Vous avez {{ (int) config('shop.dispute_days', 14) }} jours après la livraison pour signaler un problème.</div>
+            <div class="p-3 small text-muted"><i class="bi bi-info-circle me-1"></i>Vous avez {{ (int) config('shop.dispute_days', 7) }} jours après la livraison pour signaler un problème.</div>
         </div>
     </div>
 </div>

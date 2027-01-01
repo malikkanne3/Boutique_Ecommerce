@@ -119,6 +119,7 @@
         }
     </style>
     @stack('styles')
+    <link href="{{ asset('css/certification.css') }}?v={{ @filemtime(public_path('css/certification.css')) }}" rel="stylesheet">
 </head>
 <body>
 
@@ -155,9 +156,6 @@
         </a>
 
         <div class="sidebar-section mt-2">Accès rapide</div>
-        <a class="nav-link" href="{{ route('home') }}" target="_blank">
-            <i class="bi bi-arrow-up-right-square"></i> Voir la boutique
-        </a>
     </nav>
 
     <div class="sidebar-footer">
@@ -243,5 +241,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 @stack('scripts')
+<script src="{{ asset('js/keep.js') }}?v={{ @filemtime(public_path('js/keep.js')) }}"></script>
+<link href="{{ asset('css/certification.css') }}" rel="stylesheet">
+@include('partials.smart')
 </body>
 </html>

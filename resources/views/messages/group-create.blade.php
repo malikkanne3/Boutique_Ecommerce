@@ -7,9 +7,16 @@
 </x-page-head>
 
 <div class="row"><div class="col-lg-7">
-<form method="POST" action="{{ route('groups.store') }}" class="ui-card rise">
+<form method="POST" action="{{ route('groups.store') }}" enctype="multipart/form-data" class="ui-card rise">
     @csrf
     <div class="ui-card-body">
+        <label class="avatar-up" for="grp-photo">
+            <span class="au-pic" id="au-pic"><i class="bi bi-camera"></i></span>
+            <span><b id="au-name">Photo du groupe</b><small>Facultatif · visible par tous les membres</small></span>
+            <input type="file" id="grp-photo" name="photo" accept="image/*" data-avatar-input>
+        </label>
+        @error('photo')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
+
         <div class="mb-3"><label class="form-label">Nom du groupe</label>
             <input type="text" name="name" value="{{ old('name') }}" maxlength="100" class="form-control @error('name') is-invalid @enderror" placeholder="Ex : Livraisons de la semaine" required>
             @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
@@ -36,6 +43,15 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/auth.js') }}?v={{ @filemtime(public_path('js/auth.js')) }}"></script>
+<style>
+    .avatar-up { display: flex; align-items: center; gap: 1rem; padding: .75rem; border: 1.5px dashed var(--border); border-radius: 18px; background: var(--surface-2); margin-bottom: 1rem; position: relative; cursor: pointer; }
+    .avatar-up:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .avatar-up .au-pic { width: 62px; height: 62px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; font-size: 1.5rem; color: var(--accent); background: var(--accent-soft); overflow: hidden; }
+    .avatar-up .au-pic img { width: 100%; height: 100%; object-fit: cover; }
+    .avatar-up b { display: block; font-size: .9rem; } .avatar-up small { color: var(--muted); font-size: .75rem; display: block; }
+    .avatar-up input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+</style>
 <script>
 document.getElementById('member-search').addEventListener('input', function () {
     var q = this.value.toLowerCase();

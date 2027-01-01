@@ -12,7 +12,7 @@ class Product extends Model
 
     protected $fillable = [
         'category_id', 'seller_id', 'name', 'slug', 'description',
-        'price', 'image', 'is_active', 'is_available',
+        'price', 'image', 'is_active', 'is_available', 'stock_qty',
         'is_blocked', 'blocked_reason', 'blocked_at',
         'discount_percent', 'discount_starts_at', 'discount_ends_at',
         'bulk_min_qty', 'bulk_percent',
@@ -22,6 +22,7 @@ class Product extends Model
         'is_active'          => 'boolean',
         'is_available'       => 'boolean',
         'is_blocked'         => 'boolean',
+        'stock_qty'          => 'integer',
         'blocked_at'         => 'datetime',
         'price'              => 'decimal:2',
         'discount_starts_at' => 'datetime',
@@ -85,15 +86,75 @@ class Product extends Model
         return $this->variants->isEmpty() || $this->variants->contains('is_available', true);
     }
 
-    /** Peut être commandé : visible, marqué disponible et avec au moins une option disponible. */
+    /** Quantité limitée par le vendeur ? (NULL = illimité) */
+    public function getHasStockLimitAttribute(): bool
+    {
+        return $this->stock_qty !== null;
+    }
+
+    /** Quantité épuisée (uniquement si une limite est fixée). */
+    public function getIsSoldOutAttribute(): bool
+    {
+        return $this->stock_qty !== null && (int) $this->stock_qty <= 0;
+    }
+
+    /** Quantité maximale commandable d'un coup : la quantité restante si elle est limitée, sinon le plafond du panier. */
+    public function getMaxOrderQtyAttribute(): int
+    {
+        $max = \App\Support\Cart::MAX_QTY;
+        return $this->stock_qty !== null ? max(0, min($max, (int) $this->stock_qty)) : $max;
+    }
+
+    /** Peut être commandé : visible, marqué disponible, avec une option disponible et de la quantité restante. */
     public function getIsPurchasableAttribute(): bool
     {
-        return $this->is_visible && $this->is_available && $this->has_available_option;
+        return $this->is_visible && $this->is_available && $this->has_available_option && ! $this->is_sold_out;
     }
 
     public function getAvailabilityLabelAttribute(): string
     {
-        return ($this->is_available && $this->has_available_option) ? 'Disponible' : 'En rupture';
+        return ($this->is_available && $this->has_available_option && ! $this->is_sold_out) ? 'Disponible' : 'En rupture';
+    }
+
+    /** « Plus que 3 » quand il reste peu d'exemplaires (limite fixée par le vendeur). */
+    public function getLowStockLabelAttribute(): ?string
+    {
+        if ($this->stock_qty === null || $this->stock_qty <= 0 || $this->stock_qty > 5) {
+            return null;
+        }
+        return 'Plus que ' . $this->stock_qty . ' en stock';
+    }
+
+    /** Retire des exemplaires du stock (opération atomique). false = pas assez. Passe en rupture à 0. */
+    public function takeStock(int $qty): bool
+    {
+        if ($this->stock_qty === null) {
+            return true;
+        }
+        $done = \Illuminate\Support\Facades\DB::table('products')->where('id', $this->id)->where('stock_qty', '>=', $qty)->decrement('stock_qty', $qty);
+        if (! $done) {
+            return false;
+        }
+        $left = (int) \Illuminate\Support\Facades\DB::table('products')->where('id', $this->id)->value('stock_qty');
+        if ($left <= 0) {
+            \Illuminate\Support\Facades\DB::table('products')->where('id', $this->id)->update(['is_available' => false]);
+        }
+        $this->refresh();
+        return true;
+    }
+
+    /** Remet des exemplaires en stock (annulation). Un produit épuisé redevient disponible. */
+    public function giveBackStock(int $qty): void
+    {
+        if ($this->stock_qty === null || $qty <= 0) {
+            return;
+        }
+        $wasOut = (int) $this->stock_qty <= 0;
+        \Illuminate\Support\Facades\DB::table('products')->where('id', $this->id)->increment('stock_qty', $qty);
+        if ($wasOut) {
+            \Illuminate\Support\Facades\DB::table('products')->where('id', $this->id)->update(['is_available' => true]);
+        }
+        $this->refresh();
     }
 
     /** Variantes (taille/couleur) : listes distinctes pour l'affichage. */

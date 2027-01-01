@@ -27,6 +27,12 @@ class ProfileController extends Controller
             ? \App\Support\Whatsapp::normalize($data['whatsapp_number'] ?? null)
             : $user->whatsapp_number;
 
+        if (! $user->isVendeur()) {
+            unset($data['shop_location'], $data['shop_lat'], $data['shop_lng'], $data['city']);   // localisation de boutique : vendeurs uniquement
+        } elseif (($data['shop_lat'] ?? null) === null || ($data['shop_lng'] ?? null) === null) {
+            $data['shop_lat'] = $data['shop_lng'] = null;                             // jamais une moitié de coordonnées
+        }
+
         $user->fill($data);
 
         // Photo de profil

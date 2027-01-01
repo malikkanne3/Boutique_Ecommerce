@@ -1,34 +1,39 @@
-{{-- Fenêtre de transfert : $forwardTargets --}}
-<div class="modal fade" id="forwardModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content" method="POST" action="{{ route('messages.forward') }}" style="border-radius:20px;background:var(--surface);color:var(--text)">
-            @csrf
-            <input type="hidden" name="kind" id="fw-kind"><input type="hidden" name="message_id" id="fw-id">
-            <div class="modal-header border-0"><h5 class="modal-title fw-bold"><i class="bi bi-reply-fill text-accent me-2" style="transform:scaleX(-1);display:inline-block"></i>Transférer ce message</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button></div>
-            <div class="modal-body">
-                <label class="form-label">Envoyer à…</label>
-                <select name="target" class="form-select" required>
-                    <option value="">Choisir un contact ou un groupe</option>
-                    @foreach($forwardTargets as $label => $options)
-                        @if(count($options))
-                            <optgroup label="{{ $label }}">
-                                @foreach($options as $o)<option value="{{ $o['value'] }}">{{ $o['label'] }}</option>@endforeach
-                            </optgroup>
-                        @endif
-                    @endforeach
-                </select>
-                <small class="text-muted d-block mt-2">Le message (texte, photo, fichier ou position) sera copié tel quel avec la mention « Transféré ».</small>
-            </div>
-            <div class="modal-footer border-0"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Annuler</button><button class="btn btn-primary"><i class="bi bi-send me-1"></i>Transférer</button></div>
-        </form>
+{{-- Panneau « Transférer à… » (façon WhatsApp) : plusieurs destinataires, sans rechargement. Variables : $contacts, $groups --}}
+<div class="fw" id="fw" hidden>
+    <div class="fw-backdrop" data-fw-close></div>
+    <div class="fw-panel" role="dialog" aria-modal="true" aria-labelledby="fw-title">
+        <div class="fw-head">
+            <button type="button" class="wa-ico" data-fw-close aria-label="Fermer"><i class="bi bi-x-lg"></i></button>
+            <h3 id="fw-title">Transférer à…</h3>
+        </div>
+        <label class="wa-search fw-search"><i class="bi bi-search"></i><input type="search" id="fw-q" placeholder="Rechercher" autocomplete="off" aria-label="Rechercher un contact ou un groupe"></label>
+        <div class="fw-list" id="fw-list">
+            @if($groups->isNotEmpty())<div class="fw-sep">Groupes</div>@endif
+            @foreach($groups as $g)
+                <label class="fw-item" data-name="{{ mb_strtolower($g->name) }}">
+                    <input type="checkbox" value="group:{{ $g->id }}">
+                    <x-group-avatar :group="$g" :size="42" />
+                    <span class="fw-name"><b>{{ $g->name }}</b><small>Groupe</small></span>
+                    <i class="bi bi-check-circle-fill fw-tick"></i>
+                </label>
+            @endforeach
+            @if($contacts->isNotEmpty())<div class="fw-sep">Contacts</div>@endif
+            @foreach($contacts as $u)
+                <label class="fw-item" data-name="{{ mb_strtolower($u->display_name) }}">
+                    <input type="checkbox" value="user:{{ $u->id }}">
+                    <x-avatar :user="$u" size="md" :presence="true" />
+                    <span class="fw-name"><b>{{ $u->display_name }}</b><small>{{ $u->role_label }} · {{ $u->last_seen_label }}</small></span>
+                    <i class="bi bi-check-circle-fill fw-tick"></i>
+                </label>
+            @endforeach
+            @if($groups->isEmpty() && $contacts->isEmpty())<div class="wa-empty-list"><i class="bi bi-people"></i><span>Aucun contact ni groupe vers qui transférer.</span></div>@endif
+            <div class="wa-noresult d-none" id="fw-none"><i class="bi bi-search"></i>Aucun résultat</div>
+        </div>
+        <div class="fw-err d-none" id="fw-err" role="alert"></div>
+        <div class="fw-foot">
+            <span class="fw-hint"><i class="bi bi-info-circle me-1"></i>Le message est copié avec la mention « Transféré ».</span>
+            <button type="button" class="btn btn-primary" id="fw-send" disabled><i class="bi bi-send-fill me-1"></i><span>Transférer</span></button>
+        </div>
     </div>
 </div>
-<script>
-document.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-forward]'); if (!b) return;
-    document.getElementById('fw-kind').value = b.getAttribute('data-kind');
-    document.getElementById('fw-id').value = b.getAttribute('data-id');
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('forwardModal')).show();
-});
-</script>
+<div class="wa-toast" id="wa-toast" role="status" aria-live="polite" hidden></div>

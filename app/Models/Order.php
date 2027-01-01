@@ -15,9 +15,11 @@ class Order extends Model
         'payment_method', 'payment_status', 'delivery_lat', 'delivery_lng', 'delivery_note',
         'courier_lat', 'courier_lng', 'courier_updated_at', 'delivery_code', 'proof_path',
         'incident_type', 'incident_note', 'incident_at', 'courier_fee', 'seller_note', 'checkout_ref', 'delivery_zone', 'delivery_fee',
+        'livreur_rating', 'livreur_comment', 'livreur_rated_at', 'coupon_code', 'discount_amount',
     ];
 
     protected $casts = [
+        'livreur_rated_at' => 'datetime',
         'total_amount' => 'decimal:2',
         'delivered_at' => 'datetime',
         'courier_updated_at' => 'datetime',
@@ -109,7 +111,7 @@ class Order extends Model
     /** Montant des articles seuls (le total payé inclut les frais de livraison). */
     public function getItemsTotalAttribute(): float
     {
-        return max(0, (float) $this->total_amount - (int) $this->delivery_fee);
+        return max(0, (float) $this->total_amount - (int) $this->delivery_fee + (int) $this->discount_amount);
     }
 
     public function getFormattedDeliveryFeeAttribute(): string
@@ -179,5 +181,23 @@ class Order extends Model
     public function getSellerNameAttribute(): string
     {
         return $this->seller ? $this->seller->display_name : 'E-Shop SN';
+    }
+
+    /** Fichier du logo de la boutique concernée (logo de boutique, sinon photo du vendeur) ; null pour la boutique officielle. */
+    public function getShopLogoFileAttribute(): ?string
+    {
+        $seller = $this->seller;
+        $path   = $seller ? ($seller->shop_logo ?: $seller->avatar) : null;
+        $file   = $path ? storage_path('app/public/' . ltrim($path, '/')) : null;
+
+        return ($file && is_file($file)) ? $file : null;
+    }
+
+    public function getShopLogoUrlAttribute(): ?string
+    {
+        $seller = $this->seller;
+        $path   = $seller ? ($seller->shop_logo ?: $seller->avatar) : null;
+
+        return ($path && $this->shop_logo_file) ? asset('storage/' . ltrim($path, '/')) : null;
     }
 }

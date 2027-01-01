@@ -8,7 +8,8 @@
 
 @section('content')
 <x-page-head :title="$editing ? 'Modifier « '.$product->name.' »' : 'Nouveau produit'" subtitle="Ces informations sont visibles par vos clients.">
-    <x-slot:actions><a href="{{ route($prefix.'.products.index') }}" class="btn btn-ghost"><i class="bi bi-arrow-left me-1"></i>Retour</a></x-slot:actions>
+    <x-slot:actions><a href="{{ route($prefix.'.products.index') }}" class="btn btn-ghost"><i class="bi bi-arrow-left me-1"></i>Retour</a>
+        @if(! $editing && $prefix === 'vendeur')<a href="{{ route('vendeur.import.index') }}" class="btn btn-soft"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Importer (Excel / CSV)</a>@endif</x-slot:actions>
 </x-page-head>
 
 @if($editing && $product->is_blocked)
@@ -111,8 +112,27 @@
             <div class="form-check form-switch mb-3">
                 <input class="form-check-input" type="checkbox" role="switch" name="is_available" value="1" id="is_available" @checked(old('is_available', $product->is_available))>
                 <label class="form-check-label fw-bold" for="is_available">Disponible à la vente</label>
-                <div class="small text-muted">Décochez pour afficher « en rupture ». Aucune quantité à gérer.</div>
+                <div class="small text-muted">Décochez pour afficher « en rupture ».</div>
             </div>
+            @php $limited = old('limit_stock', $product->stock_qty !== null ? '1' : null); @endphp
+            <div class="stock-box">
+                <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" role="switch" name="limit_stock" value="1" id="limit_stock" @checked($limited)>
+                    <label class="form-check-label fw-bold" for="limit_stock">Limiter la quantité</label>
+                    <div class="small text-muted">Facultatif. Le produit passe en rupture quand il n'en reste plus.</div>
+                </div>
+                <div id="stock-field" class="{{ $limited ? '' : 'd-none' }}">
+                    <label class="form-label small fw-bold mb-1" for="stock_qty">Quantité disponible</label>
+                    <input type="number" min="0" max="100000" step="1" inputmode="numeric" name="stock_qty" id="stock_qty" value="{{ old('stock_qty', $product->stock_qty) }}" class="form-control @error('stock_qty') is-invalid @enderror" placeholder="Ex : 25">
+                    @error('stock_qty')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+            </div>
+            <script>
+                (function () {
+                    var cb = document.getElementById('limit_stock'), box = document.getElementById('stock-field'), qty = document.getElementById('stock_qty');
+                    cb.addEventListener('change', function () { box.classList.toggle('d-none', !cb.checked); if (cb.checked && qty.value === '') { qty.value = 10; } });
+                })();
+            </script>
             <button class="btn btn-primary btn-lg w-100 mt-4"><i class="bi bi-check2-circle me-1"></i>{{ $editing ? 'Enregistrer' : 'Publier le produit' }}</button>
         </div></div>
     </div>

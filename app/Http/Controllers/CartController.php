@@ -11,8 +11,10 @@ class CartController extends Controller
         [$items, $total] = Cart::items();
         $groups  = $items->groupBy(fn ($i) => $i->product->seller_id ?? 0);
         $savings = $items->sum('saved');
+        $cp      = \App\Support\CartCoupon::summary((int) $total);
+        [$coupon, $discount, $couponError] = [$cp['coupon'], $cp['discount'], $cp['error']];
 
-        return view('cart.index', compact('items', 'total', 'groups', 'savings'));
+        return view('cart.index', compact('items', 'total', 'groups', 'savings', 'coupon', 'discount', 'couponError'));
     }
 
     public function add(Product $product)
@@ -21,10 +23,13 @@ class CartController extends Controller
         $product->load('variants');
 
         $product->loadMissing('seller');
+        if (auth()->check() && $product->seller_id && (int) $product->seller_id === (int) auth()->id()) {
+            return back()->with('error', 'Vous ne pouvez pas commander votre propre article. Vous pouvez en revanche commander chez les autres boutiques.');
+        }
         if ($product->seller && $product->seller->on_vacation) {
             return back()->with('error', 'Cette boutique est en vacances : vous ne pouvez pas commander pour le moment.');
         }
-        if (! $product->is_available || ! $product->has_available_option) {
+        if (! $product->is_available || ! $product->has_available_option || $product->is_sold_out) {
             return back()->with('error', 'Ce produit est actuellement en rupture.');
         }
 
@@ -46,13 +51,15 @@ class CartController extends Controller
         $cart    = session()->get('cart', []);
         $current = (int) ($cart[$key]['quantity'] ?? 0);
         $wanted  = $current + $qty;
-        $new     = min($wanted, Cart::MAX_QTY);
+        $new     = min($wanted, max(1, $product->max_order_qty));
 
         $cart[$key] = ['quantity' => $new];
         session()->put('cart', $cart);
 
         if ($wanted > $new) {
-            return back()->with('success', "Quantité maximale par article : {$new} exemplaires dans votre panier.");
+            return back()->with('success', $product->has_stock_limit
+                ? "Il ne reste que {$new} exemplaire(s) de cet article : quantité ajustée."
+                : "Quantité maximale par article : {$new} exemplaires dans votre panier.");
         }
         return back()->with('success', '« ' . $product->name . ' » ajouté au panier 🛒');
     }

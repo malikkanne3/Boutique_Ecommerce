@@ -4,7 +4,8 @@
 @section('content')
 @php $isAdmin = $prefix === 'admin'; @endphp
 <x-page-head :title="$isAdmin ? 'Catalogue de la plateforme' : 'Mes produits'" :subtitle="$summary['total'].' produit(s) · '.$summary['active'].' visible(s) en boutique'">
-    <x-slot:actions>@unless($isAdmin)<a href="{{ route('vendeur.products.create') }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Nouveau produit</a>@endunless</x-slot:actions>
+    <x-slot:actions>@unless($isAdmin)<a href="{{ route('vendeur.import.index') }}" class="btn btn-soft"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Importer (Excel / CSV)</a>
+    <a href="{{ route('vendeur.products.create') }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Nouveau produit</a>@endunless</x-slot:actions>
 </x-page-head>
 
 @if($isAdmin)
@@ -19,8 +20,14 @@
 </div>
 
 <form method="GET" class="ui-card ui-card-body mb-3 row g-2 align-items-center mx-0 rise" data-no-loading>
-    <div class="col-12 col-md-6"><input type="search" name="search" value="{{ request('search') }}" class="form-control" placeholder="Rechercher un produit…" aria-label="Rechercher"></div>
-    <div class="col-12 col-md-4"><select name="category" class="form-select" data-autosubmit aria-label="Catégorie">
+    <div class="col-12 {{ $prefix === 'admin' ? 'col-md-4' : 'col-md-6' }}"><input type="search" name="search" value="{{ request('search') }}" class="form-control" placeholder="Rechercher un produit…" aria-label="Rechercher"></div>
+    @if($prefix === 'admin')
+    <div class="col-12 col-md-3"><select name="seller" class="form-select" data-autosubmit aria-label="Vendeur">
+        <option value="">Tous les vendeurs</option>
+        @foreach(\App\Models\User::whereIn('id', \App\Models\Product::select('seller_id'))->orWhere('role', 'vendeur')->get()->sortBy('display_name') as $s)<option value="{{ $s->id }}" @selected((int) request('seller') === $s->id)>{{ $s->display_name }} ({{ \App\Models\Product::where('seller_id', $s->id)->count() }})</option>@endforeach
+    </select></div>
+    @endif
+    <div class="col-12 {{ $prefix === 'admin' ? 'col-md-3' : 'col-md-4' }}"><select name="category" class="form-select" data-autosubmit aria-label="Catégorie">
         <option value="">Toutes les catégories</option>
         @foreach($categories as $c)<option value="{{ $c->id }}" @selected((int) request('category') === $c->id)>{{ $c->name }}</option>@endforeach
     </select></div>
@@ -56,6 +63,7 @@
                         <button class="pill border-0 {{ $p->is_active ? 'pill-ok' : 'pill-off' }}"><i class="bi bi-{{ $p->is_active ? 'eye' : 'eye-slash' }}"></i>{{ $p->is_active ? 'Visible' : 'Masqué' }}</button></form>
                 @endif
             </div>
+            @unless($isAdmin)@include('manage.products._stock', ['p' => $p, 'prefix' => $prefix])@else @if($p->stock_qty !== null)<div class="small text-muted mb-2"><i class="bi bi-boxes me-1"></i>Quantité : {{ $p->stock_qty }}</div>@endif @endunless
             @if($p->is_blocked && $p->blocked_reason)<div class="pc-reason"><i class="bi bi-info-circle me-1"></i>Motif : {{ $p->blocked_reason }}</div>@endif
             <div class="pc-actions">
                 <a href="{{ route('shop.show', $p) }}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm"><i class="bi bi-box-arrow-up-right me-1"></i>Voir</a>
@@ -100,6 +108,8 @@
                         <form action="{{ route($prefix.'.products.availability', $p) }}" method="POST" data-no-loading>@csrf @method('PATCH')
                             <button class="pill border-0 {{ $out ? 'pill-bad' : 'pill-ok' }}" title="Cliquer pour basculer disponible / en rupture"><i class="bi bi-{{ $out ? 'x-circle' : 'check-circle' }}"></i>{{ $out ? 'En rupture' : 'Disponible' }}</button></form>
                     @endif
+                
+                    @unless($isAdmin)@include('manage.products._stock', ['p' => $p, 'prefix' => $prefix])@elseif($p->stock_qty !== null)<div class="small text-muted mt-1"><i class="bi bi-boxes me-1"></i>Qté : {{ $p->stock_qty }}</div>@endunless
                 </td>
                 <td data-label="{{ $isAdmin ? 'Statut' : 'Visible' }}">
                     @if($p->is_blocked)

@@ -45,6 +45,10 @@ class ProfileUpdateRequest extends FormRequest
             'vacation_mode' => ['nullable'],
             'vacation_until' => ['nullable', 'date', 'after_or_equal:today'],
             'vacation_message' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:80'],
+            'shop_location' => ['nullable', 'string', 'max:255'],
+            'shop_lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'shop_lng' => ['nullable', 'numeric', 'between:-180,180'],
             'address_lat' => ['nullable', 'numeric', 'between:-90,90'],
             'address_lng' => ['nullable', 'numeric', 'between:-180,180'],
         ];

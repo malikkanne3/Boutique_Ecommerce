@@ -12,6 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Nécessaire derrière ngrok : Laravel lit l'hôte et le https envoyés par le proxy
         $middleware->trustProxies(at: '*');
+        $middleware->appendToGroup('web', \App\Http\Middleware\SessionDeadline::class);
 
         // Un visiteur non connecté qui ouvre une page d'un espace secret arrive sur la connexion de cet espace
         $middleware->redirectGuestsTo(function (\Illuminate\Http\Request $request) {
@@ -29,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\EnsureAccountActive::class,
             \App\Http\Middleware\ForcePasswordChange::class,
             \App\Http\Middleware\TouchLastActive::class,
+            \App\Http\Middleware\PersistCart::class,   // panier conservé après déconnexion / reconnexion
         ]);
 
         $middleware->alias([

@@ -35,7 +35,7 @@ class OrderController extends Controller
         $dispute = $order->disputes()->latest()->first();
         $canDispute = $order->status === 'delivered'
             && ! $order->disputes()->where('status', '!=', 'resolved')->exists()
-            && (($order->delivered_at ?: $order->updated_at) === null || ($order->delivered_at ?: $order->updated_at)->gte(now()->subDays((int) config('shop.dispute_days', 14))));
+            && (($order->delivered_at ?: $order->updated_at) === null || ($order->delivered_at ?: $order->updated_at)->gte(now()->subDays((int) config('shop.dispute_days', 7))));
 
         return view('orders.show', compact('order', 'productReviews', 'sellerReview', 'dispute', 'canDispute'));
     }

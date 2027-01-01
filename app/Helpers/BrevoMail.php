@@ -15,7 +15,11 @@ use Illuminate\Support\Facades\Mail;
 class BrevoMail
 {
     /** Envoi « silencieux » : ne lève jamais d'exception, retourne true/false et note l'erreur dans les logs. */
-    public static function send(string $toEmail, string $toName, string $subject, string $htmlContent): bool
+    /**
+     * @param array $embeds      [%%PLACEHOLDER%% => ['file' => chemin, 'name' => nom, 'mime' => type, 'fallback' => url]] : images intégrées (cid)
+     * @param array $attachments [['name' => …, 'data' => contenu, 'mime' => type]] : pièces jointes
+     */
+    public static function send(string $toEmail, string $toName, string $subject, string $htmlContent, array $embeds = [], array $attachments = []): bool
     {
         $toEmail = trim($toEmail);
 
@@ -25,7 +29,7 @@ class BrevoMail
         }
 
         try {
-            self::deliver($toEmail, $toName, $subject, $htmlContent);
+            self::deliver($toEmail, $toName, $subject, $htmlContent, $embeds, $attachments);
             Log::info('Mail envoyé.', ['to' => $toEmail, 'subject' => $subject, 'mailer' => config('mail.default')]);
             return true;
         } catch (\Throwable $e) {
@@ -40,9 +44,11 @@ class BrevoMail
     }
 
     /** Envoi qui LÈVE l'exception en cas d'échec (utilisé par « php artisan mail:test » pour afficher la vraie erreur). */
-    public static function deliver(string $toEmail, ?string $toName, string $subject, string $htmlContent): void
+    public static function deliver(string $toEmail, ?string $toName, string $subject, string $htmlContent, array $embeds = [], array $attachments = []): void
     {
-        Mail::html($htmlContent, function ($message) use ($toEmail, $toName, $subject, $htmlContent) {
+        $htmlContent = \App\Support\MailTheme::apply($htmlContent, $toEmail);
+
+        Mail::html($htmlContent, function ($message) use ($toEmail, $toName, $subject, $htmlContent, $embeds, $attachments) {
             $message->to($toEmail, $toName ?: null)->subject($subject);
 
             $html = $htmlContent;
@@ -56,6 +62,23 @@ class BrevoMail
                     $src = asset('images/mail-logo-white.png');
                 }
                 $html = str_replace(MailTemplate::LOGO_PLACEHOLDER, $src, $html);
+            }
+            // Images supplémentaires (logos de la facture) : intégrées au message, avec l'URL publique en secours
+            foreach ($embeds as $placeholder => $img) {
+                if (! str_contains($html, $placeholder)) {
+                    continue;
+                }
+                try {
+                    $src = (! empty($img['file']) && is_file($img['file']))
+                        ? $message->embedData(file_get_contents($img['file']), $img['name'] ?? basename($img['file']), $img['mime'] ?? 'image/png')
+                        : ($img['fallback'] ?? '');
+                } catch (\Throwable $e) {
+                    $src = $img['fallback'] ?? '';
+                }
+                $html = str_replace($placeholder, $src, $html);
+            }
+            foreach ($attachments as $att) {
+                $message->attachData($att['data'], $att['name'], ['mime' => $att['mime'] ?? 'application/octet-stream']);
             }
             $message->html($html);
             $message->text(self::plain($html));

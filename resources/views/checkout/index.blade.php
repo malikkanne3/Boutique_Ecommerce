@@ -25,7 +25,7 @@
                         <input type="text" name="customer_name" value="{{ old('customer_name', $u->name) }}" class="form-control @error('customer_name') is-invalid @enderror" required>
                         @error('customer_name')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
                     <div class="col-md-6"><label class="form-label">Téléphone <small class="text-muted">(le livreur vous appellera)</small></label>
-                        <input type="tel" name="customer_phone" value="{{ old('customer_phone', $u->phone) }}" placeholder="+221 77 000 00 00" class="form-control @error('customer_phone') is-invalid @enderror" required>
+                        <input type="tel" name="customer_phone" value="{{ old('customer_phone', $u->phone) }}" class="form-control @error('customer_phone') is-invalid @enderror" required>
                         @error('customer_phone')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
                     <div class="col-12"><label class="form-label">Email <small class="text-muted">(confirmation de commande)</small></label>
                         <input type="email" name="customer_email" value="{{ old('customer_email', $u->email) }}" class="form-control @error('customer_email') is-invalid @enderror" required>
@@ -57,10 +57,14 @@
                 </div>
 
                 @if($zones->isNotEmpty())
+                    <div class="mt-3 d-flex flex-wrap gap-2" role="radiogroup" aria-label="Mode de livraison">
+                        <label class="btn btn-outline-primary"><input type="radio" name="delivery_mode" value="position" @checked(old('delivery_mode') === 'position')> Ma position exacte</label>
+                        <label class="btn btn-outline-primary"><input type="radio" name="delivery_mode" value="zone" @checked(old('delivery_mode', 'zone') === 'zone')> Choisir une zone</label>
+                    </div>
                     <label class="form-label mt-3" for="delivery_zone_id">Zone de livraison</label>
                     <select name="delivery_zone_id" id="delivery_zone_id" class="form-select @error('delivery_zone_id') is-invalid @enderror" required>
                         <option value="">Choisir ma zone…</option>
-                        @foreach($zones as $z)<option value="{{ $z->id }}" data-fee="{{ $z->fee }}" @selected((int) old('delivery_zone_id') === $z->id)>{{ $z->name }} — {{ $z->formatted_fee }}{{ $z->eta ? ' ('.$z->eta.')' : '' }}</option>@endforeach
+                        @foreach($zones as $z)<option value="{{ $z->id }}" data-fee="{{ $z->fee }}" @selected((int) old('delivery_zone_id') === $z->id)>{{ $z->name }}{{ $z->eta ? ' ('.$z->eta.')' : '' }}</option>@endforeach
                     </select>
                     @error('delivery_zone_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     <div class="form-text">Les frais sont calculés par envoi (un envoi par vendeur).</div>
@@ -86,7 +90,7 @@
             </div>
 
             <button class="btn btn-primary btn-lg w-100"><i class="bi bi-bag-check me-2"></i>Confirmer ma commande · <span id="place-order-total">{{ number_format($total, 0, ',', ' ') }} FCFA</span></button>
-            <a href="{{ route('cart.index') }}" class="btn btn-link w-100 mt-1">← Modifier mon panier</a>
+            <a href="{{ route('cart.index') }}" class="btn btn-back w-100 mt-2 justify-content-center">← Modifier mon panier</a>
         </div>
 
         {{-- Récapitulatif --}}
@@ -111,12 +115,13 @@
                 <hr>
                 <div class="d-flex justify-content-between small mb-1"><span class="text-muted">Articles</span><b>{{ $items->sum('quantity') }}</b></div>
                 @if($savings > 0)<div class="d-flex justify-content-between small mb-1"><span class="text-muted">Économies</span><b class="text-success">- {{ number_format($savings, 0, ',', ' ') }} FCFA</b></div>@endif
+                @if(($discount ?? 0) > 0)<div class="d-flex justify-content-between small mb-1"><span class="text-muted"><i class="bi bi-ticket-perforated me-1"></i>Code {{ $coupon->code }} <a href="{{ route('cart.index') }}" class="ms-1 small">modifier</a></span><b class="text-success">- {{ number_format($discount, 0, ',', ' ') }} FCFA</b></div>@endif
                 @if($zones->isNotEmpty())
                     <div class="d-flex justify-content-between small mb-2"><span class="text-muted">Livraison{{ $groups->count() > 1 ? ' ('.$groups->count().' envois)' : '' }}</span><b id="fee-line">Choisissez votre zone</b></div>
                 @else
                     <div class="d-flex justify-content-between small mb-2"><span class="text-muted">Livraison</span><b>À convenir avec le vendeur</b></div>
                 @endif
-                <div class="d-flex justify-content-between align-items-center"><span class="fw-bold">Total à payer</span><span class="fs-4 fw-bold text-accent" id="grand-total" data-base="{{ (int) $total }}" data-shipments="{{ $groups->count() }}">{{ number_format($total, 0, ',', ' ') }} FCFA</span></div>
+                <div class="d-flex justify-content-between align-items-center"><span class="fw-bold">Total à payer</span><span class="fs-4 fw-bold text-accent" id="grand-total" data-base="{{ (int) max(0, $total - ($discount ?? 0)) }}" data-shipments="{{ $groups->count() }}">{{ number_format(max(0, $total - ($discount ?? 0)), 0, ',', ' ') }} FCFA</span></div>
                 @if($groups->count() > 1)<div class="alert alert-info small py-2 mt-3 mb-0">Commande répartie en {{ $groups->count() }} envois (un par vendeur).</div>@endif
             </div>
         </div>
@@ -140,6 +145,7 @@
     sel.addEventListener('change', upd); upd();
 })();
 </script>
+<script src="{{ asset('js/delivery.js') }}?v={{ @filemtime(public_path('js/delivery.js')) }}" data-url="{{ route('delivery.quote') }}"></script>
 <script>
 (function () {
     var lat = document.getElementById('lat'), lng = document.getElementById('lng'), box = document.getElementById('loc-box');

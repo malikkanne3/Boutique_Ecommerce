@@ -12,5 +12,9 @@
     @foreach($bottomItems as [$label, $icon, $route, $match, $badge])
         <a href="{{ route($route) }}" class="{{ request()->routeIs($match) ? 'active' : '' }}"><i class="bi bi-{{ $icon }}"></i>{{ $shortLabels[$label] ?? $label }}@if($badge)<span class="nav-badge">{{ $badge }}</span>@endif</a>
     @endforeach
-    <button type="button" data-sidebar-toggle aria-label="Ouvrir le menu complet"><i class="bi bi-grid"></i>Menu</button>
+    @if(true)
+        <button type="button" data-bot aria-label="Ouvrir {{ \App\Support\Bot::name() }}"><img src="{{ \App\Support\Bot::icon() }}" alt="" width="24" height="24"><span class="d-block">{{ \App\Support\Bot::name() }}</span></button>
+    @else
+        <button type="button" data-sidebar-toggle aria-label="Ouvrir le menu complet"><i class="bi bi-grid"></i>Menu</button>
+    @endif
 </nav>
